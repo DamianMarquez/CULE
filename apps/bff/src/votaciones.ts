@@ -12,6 +12,21 @@ interface Fuente {
   descargadoEn: string;
 }
 
+interface Votacion {
+  actaId: number;
+  fechaHora: string;
+  titulo: string;
+  resultado: "afirmativo" | "negativo" | null;
+  tipoMayoria: string | null;
+  afirmativos: number;
+  negativos: number;
+  abstenciones: number;
+  ausentes: number;
+  periodo: number;
+  reunion: number;
+  fuente: Fuente;
+}
+
 interface ResumenAnio {
   anio: number;
   enCurso: boolean;
@@ -22,27 +37,51 @@ interface ResumenAnio {
   fuentes: Fuente[];
 }
 
+const FUENTE_JSON = `jsonb_build_object(
+    'nombre', f.nombre,
+    'organismo', f.organismo,
+    'url', f.url,
+    'esOficial', f.es_oficial,
+    'descargadoEn', f.descargado_en
+  )`;
+
 // Año calendario en hora argentina: una votación del 31/12 a las 23 h no se corre al año siguiente.
+const ANIO_ARGENTINA = `extract(year from v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::int`;
+
 const RESUMEN_POR_ANIO = `
-  select extract(year from v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::int as anio,
+  select ${ANIO_ARGENTINA} as anio,
          count(*)::int as votaciones,
          count(distinct v.sesion_id)::int as sesiones,
          count(*) filter (where v.resultado = 'afirmativo')::int as afirmativas,
          count(*) filter (where v.resultado = 'negativo')::int as negativas,
-         jsonb_agg(distinct jsonb_build_object(
-           'nombre', f.nombre,
-           'organismo', f.organismo,
-           'url', f.url,
-           'esOficial', f.es_oficial,
-           'descargadoEn', f.descargado_en
-         )) as fuentes
+         jsonb_agg(distinct ${FUENTE_JSON}) as fuentes
     from votacion v
     join fuente f on f.id = v.fuente_id
    where v.camara = $1
    group by 1
   having $2::int[] is null
-      or extract(year from v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::int = any($2)
+      or ${ANIO_ARGENTINA} = any($2)
    order by 1`;
+
+const VOTACIONES_DEL_ANIO = `
+  select v.acta_id as "actaId",
+         v.fecha_hora as "fechaHora",
+         v.titulo,
+         v.resultado,
+         v.tipo_mayoria as "tipoMayoria",
+         v.afirmativos,
+         v.negativos,
+         v.abstenciones,
+         v.ausentes,
+         s.periodo,
+         s.reunion,
+         ${FUENTE_JSON} as fuente
+    from votacion v
+    join sesion s on s.id = v.sesion_id
+    join fuente f on f.id = v.fuente_id
+   where v.camara = $1
+     and ${ANIO_ARGENTINA} = $2
+   order by v.fecha_hora desc, v.numero desc`;
 
 function leerCamara(valor: unknown): Camara | null {
   if (valor === undefined) return "diputados";
@@ -61,7 +100,22 @@ function anioActualArgentina(): number {
   return Number(anio);
 }
 
+const ACLARACION = "Cuenta solo votaciones nominales (con registro de cómo votó cada legislador). El Congreso también hace control, debate y otras tareas.";
+
 export const votacionesRouter = Router();
+
+// Capa de detalle: todas las votaciones de un año, con su fuente.
+votacionesRouter.get("/", async (req, res) => {
+  const camara = leerCamara(req.query.camara);
+  const anio = leerAnios(req.query.anio);
+  if (!camara || !anio || anio.length !== 1) {
+    res.status(400).json({ error: "Parámetros inválidos. Uso: ?camara=diputados|senado&anio=2025" });
+    return;
+  }
+
+  const { rows } = await pool.query<Votacion>(VOTACIONES_DEL_ANIO, [camara, anio[0]]);
+  res.json({ camara, anio: anio[0], aclaracion: ACLARACION, votaciones: rows });
+});
 
 votacionesRouter.get("/resumen", async (req, res) => {
   const camara = leerCamara(req.query.camara);
@@ -77,7 +131,7 @@ votacionesRouter.get("/resumen", async (req, res) => {
 
   res.json({
     camara,
-    aclaracion: "Cuenta solo votaciones nominales (con registro de cómo votó cada legislador). El Congreso también hace control, debate y otras tareas.",
+    aclaracion: ACLARACION,
     anios: resumen,
   });
 });
