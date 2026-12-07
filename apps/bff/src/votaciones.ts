@@ -1,0 +1,83 @@
+import { Router } from "express";
+import { pool } from "./db.js";
+
+const CAMARAS = ["diputados", "senado"] as const;
+type Camara = (typeof CAMARAS)[number];
+
+interface Fuente {
+  nombre: string;
+  organismo: string;
+  url: string;
+  esOficial: boolean;
+  descargadoEn: string;
+}
+
+interface ResumenAnio {
+  anio: number;
+  enCurso: boolean;
+  votaciones: number;
+  sesiones: number;
+  afirmativas: number;
+  negativas: number;
+  fuentes: Fuente[];
+}
+
+// Año calendario en hora argentina: una votación del 31/12 a las 23 h no se corre al año siguiente.
+const RESUMEN_POR_ANIO = `
+  select extract(year from v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::int as anio,
+         count(*)::int as votaciones,
+         count(distinct v.sesion_id)::int as sesiones,
+         count(*) filter (where v.resultado = 'afirmativo')::int as afirmativas,
+         count(*) filter (where v.resultado = 'negativo')::int as negativas,
+         jsonb_agg(distinct jsonb_build_object(
+           'nombre', f.nombre,
+           'organismo', f.organismo,
+           'url', f.url,
+           'esOficial', f.es_oficial,
+           'descargadoEn', f.descargado_en
+         )) as fuentes
+    from votacion v
+    join fuente f on f.id = v.fuente_id
+   where v.camara = $1
+   group by 1
+  having $2::int[] is null
+      or extract(year from v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::int = any($2)
+   order by 1`;
+
+function leerCamara(valor: unknown): Camara | null {
+  if (valor === undefined) return "diputados";
+  return CAMARAS.find((camara) => camara === valor) ?? null;
+}
+
+// "2024,2025" -> [2024, 2025]; sin parámetro -> todos los años.
+function leerAnios(valor: unknown): number[] | null | undefined {
+  if (valor === undefined) return null;
+  if (typeof valor !== "string" || !/^\d{4}(,\d{4})*$/.test(valor)) return undefined;
+  return valor.split(",").map(Number);
+}
+
+function anioActualArgentina(): number {
+  const anio = new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+  return Number(anio);
+}
+
+export const votacionesRouter = Router();
+
+votacionesRouter.get("/resumen", async (req, res) => {
+  const camara = leerCamara(req.query.camara);
+  const anios = leerAnios(req.query.anios);
+  if (!camara || anios === undefined) {
+    res.status(400).json({ error: "Parámetros inválidos. Uso: ?camara=diputados|senado&anios=2024,2025" });
+    return;
+  }
+
+  const { rows } = await pool.query<Omit<ResumenAnio, "enCurso">>(RESUMEN_POR_ANIO, [camara, anios]);
+  const anioActual = anioActualArgentina();
+  const resumen: ResumenAnio[] = rows.map((fila) => ({ ...fila, enCurso: fila.anio === anioActual }));
+
+  res.json({
+    camara,
+    aclaracion: "Cuenta solo votaciones nominales (con registro de cómo votó cada legislador). El Congreso también hace control, debate y otras tareas.",
+    anios: resumen,
+  });
+});
