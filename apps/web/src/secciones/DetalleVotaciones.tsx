@@ -1,0 +1,96 @@
+import { useState } from "react";
+import { usePedido, type Votacion, type VotacionesDelAnio } from "../api";
+import { Seccion } from "../componentes/Seccion";
+import { formatearFecha, formatearNumero } from "../formato";
+
+interface Props {
+  anios: number[];
+}
+
+const RESULTADOS: Record<NonNullable<Votacion["resultado"]>, string> = {
+  afirmativo: "✓ Afirmativo",
+  negativo: "✗ Negativo",
+};
+
+const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+// Capa para periodistas: cada votación del año, con su fuente y búsqueda por título.
+export function DetalleVotaciones({ anios }: Props) {
+  const [anioElegido, setAnioElegido] = useState<number | null>(null);
+  const [busqueda, setBusqueda] = useState("");
+  const anio = anioElegido !== null && anios.includes(anioElegido) ? anioElegido : anios[anios.length - 1];
+  const pedido = usePedido<VotacionesDelAnio>(`/api/votaciones?anio=${anio}`);
+
+  const votaciones = pedido.estado === "listo" ? pedido.datos.votaciones : [];
+  const filtro = normalizar(busqueda.trim());
+  const visibles = filtro ? votaciones.filter((votacion) => normalizar(votacion.titulo).includes(filtro)) : votaciones;
+
+  return (
+    <Seccion
+      id="detalle"
+      titulo="Detalle de votaciones"
+      bajada="Para periodistas y curiosos: cada votación nominal, con su acta y su fuente."
+      fuentes={votaciones.map((votacion) => votacion.fuente)}
+    >
+      <div className="filtros">
+        {anios.length > 1 && (
+          <label>
+            Año{" "}
+            <select value={anio} onChange={(evento) => setAnioElegido(Number(evento.target.value))}>
+              {anios.map((opcion) => (
+                <option key={opcion} value={opcion}>{opcion}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="filtros__busqueda">
+          Buscar en el título{" "}
+          <input type="search" value={busqueda} onChange={(evento) => setBusqueda(evento.target.value)} placeholder="ej. presupuesto" />
+        </label>
+      </div>
+
+      {pedido.estado === "cargando" && <p className="aviso">Cargando votaciones de {anio}…</p>}
+      {pedido.estado === "error" && <p className="aviso aviso--error">No pudimos traer las votaciones de {anio}. Probá de nuevo en un rato.</p>}
+      {pedido.estado === "listo" && (
+        <>
+          <p className="nota">
+            {formatearNumero(visibles.length)} de {formatearNumero(votaciones.length)} votaciones de {anio}
+          </p>
+          <div className="tabla-contenedor">
+            <table className="tabla">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Título</th>
+                  <th>Resultado</th>
+                  <th className="tabla__numero">Afirm.</th>
+                  <th className="tabla__numero">Neg.</th>
+                  <th className="tabla__numero">Abst.</th>
+                  <th className="tabla__numero">Aus.</th>
+                  <th>Acta</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibles.map((votacion) => (
+                  <tr key={votacion.actaId}>
+                    <td className="tabla__fecha">{formatearFecha(votacion.fechaHora)}</td>
+                    <td>
+                      {votacion.titulo}
+                      {votacion.tipoMayoria && <small className="tabla__extra">Mayoría: {votacion.tipoMayoria}</small>}
+                    </td>
+                    <td>{votacion.resultado ? RESULTADOS[votacion.resultado] : "Sin dato"}</td>
+                    <td className="tabla__numero">{formatearNumero(votacion.afirmativos)}</td>
+                    <td className="tabla__numero">{formatearNumero(votacion.negativos)}</td>
+                    <td className="tabla__numero">{formatearNumero(votacion.abstenciones)}</td>
+                    <td className="tabla__numero">{formatearNumero(votacion.ausentes)}</td>
+                    <td title={`Período ${votacion.periodo}, reunión ${votacion.reunion}`}>{votacion.actaId}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </Seccion>
+  );
+}
