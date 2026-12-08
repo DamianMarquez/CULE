@@ -102,6 +102,12 @@ def clave(texto: str) -> str:
     return " ".join(re.sub(r"[^a-z ]", " ", sin_tildes.lower()).split())
 
 
+def es_banca_vacante(nombre: str) -> bool:
+    """Bancas sin diputado: sin nombre (HCDN), ',' o 'Dip, Pendiente de Incorporacion' (ArgentinaDatos), '. NO INCORPORADO ...'."""
+    nombre_clave = clave(nombre)
+    return not nombre_clave or "no incorporado" in nombre_clave or "pendiente de incorporacion" in nombre_clave
+
+
 def descargar(url: str, cachear: bool) -> bytes:
     """Los CSV históricos de HCDN no cambian: se guardan en .cache para no bajarlos de nuevo."""
     archivo = CACHE / url.rsplit("/", 1)[1]
@@ -123,8 +129,8 @@ def leer_hcdn(url_cabecera: str, url_detalle: str) -> list[Votacion]:
     votos_por_acta: dict[int, list] = {}
     for fila in leer_csv(url_detalle):
         nombre = fila["diputado_nombre"].strip()
-        # Hay bancas vacantes (sin nombre o '. NO INCORPORADO Legislador 2') y alguna fila sin voto.
-        if not nombre or not fila["voto"] or "NO INCORPORADO" in nombre:
+        # Hay bancas vacantes y alguna fila sin voto.
+        if es_banca_vacante(nombre) or not fila["voto"]:
             continue
         votos_por_acta.setdefault(int(fila["acta_id"]), []).append(
             (nombre, clave(fila["voto"]), fila["bloque"] or None, fila["distrito_nombre"] or None)
@@ -189,7 +195,11 @@ def leer_argentinadatos(anio: int) -> list[Votacion]:
                 negativos=acta["votosNegativos"],
                 abstenciones=acta["abstenciones"],
                 ausentes=acta["ausentes"],
-                votos=[(v["diputado"], clave(v["tipoVoto"]).replace(" ", "_"), None, None) for v in acta["votos"]],
+                votos=[
+                    (v["diputado"], clave(v["tipoVoto"]).replace(" ", "_"), None, None)
+                    for v in acta["votos"]
+                    if not es_banca_vacante(v["diputado"])
+                ],
             )
         )
     return votaciones
