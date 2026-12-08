@@ -9,6 +9,8 @@
   --acento: #1b64be;
   --serie-1: #257de0;
   --serie-2: #f47230;
+  --serie-3: #00b894;
+  --serie-4: #f2a600;
   --aviso-fondo: #fff4dc;
   --aviso-texto: #7a4b00;
   --error-texto: #b3261e;
@@ -31,6 +33,8 @@
     --acento: #6aabf1;
     --serie-1: #338ced;
     --serie-2: #e76624;
+    --serie-3: #00a888;
+    --serie-4: #d28e05;
     --aviso-fondo: #3a2c10;
     --aviso-texto: #f2c46b;
     --error-texto: #f2948d;
@@ -96,7 +100,7 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 .numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .numero-grande { display: flex; flex-direction: column; gap: 4px; padding: 16px; background: var(--superficie); border: 1px solid var(--grilla); border-radius: var(--radio); }
 .numero-grande__etiqueta { font-size: 0.875rem; color: var(--texto-secundario); }
-.numero-grande__valor { font-size: 2.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.numero-grande__valor { font-size: clamp(1.375rem, 2.2vw, 2.25rem); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .numero-grande__detalle { font-size: 0.8125rem; color: var(--texto-secundario); }
 
 /* Secciones */
@@ -170,3 +174,9 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 .calendario__dia--3 { fill: color-mix(in oklab, var(--serie-1) 80%, var(--texto)); background: color-mix(in oklab, var(--serie-1) 80%, var(--texto)); }
 
 .seccion .grafico { margin-top: 20px; }
+
+/* Gasto */
+.leyenda--columna { flex-direction: column; align-self: center; gap: 10px; }
+.desplegable { margin-top: 16px; font-size: 0.875rem; }
+.desplegable summary { cursor: pointer; color: var(--acento); }
+.desplegable .tabla { margin-top: 8px; }

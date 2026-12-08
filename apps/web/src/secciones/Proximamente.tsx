@@ -1,11 +1,7 @@
 import { DatosPendientes } from "../componentes/DatosPendientes";
 
+// El gasto ya está en el tablero (Presupuesto Abierto); estas medidas esperan sus datos.
 const MEDIDAS = [
-  {
-    titulo: "Gasto total del Congreso",
-    queMuestra: "Cuánto gasta el Congreso por año: sueldos, dietas, gastos de representación y demás partidas. Con un año, el desglose en torta; con varios, la evolución.",
-    fuenteEsperada: "Presupuesto Abierto (Ministerio de Economía), crédito y ejecución del Poder Legislativo; escalas y dietas publicadas por cada Cámara.",
-  },
   {
     titulo: "Leyes sancionadas y artículos por ley",
     queMuestra: "Cuántas leyes se sancionaron y cuántos artículos tiene cada una.",

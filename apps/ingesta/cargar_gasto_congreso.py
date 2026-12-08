@@ -1,0 +1,193 @@
+"""Carga el gasto del Poder Legislativo Nacional (por año, servicio e inciso) y el IPC anual en Supabase.
+
+Fuentes (oficiales):
+  - Presupuesto Abierto, Ministerio de Economía: crédito vigente, devengado y pagado. https://www.presupuestoabierto.gob.ar/sici/
+    El token es gratuito: https://www.presupuestoabierto.gob.ar/sici/api-pac
+  - INDEC, IPC nivel general nacional (base dic 2016 = 100), por la API de series de tiempo de datos.gob.ar.
+
+Uso:
+  export PRESUPUESTO_ABIERTO_TOKEN=...
+  python apps/ingesta/cargar_gasto_congreso.py --anios 2024 2025 2026 --sin-guardar   # solo muestra, no toca la base
+  python apps/ingesta/cargar_gasto_congreso.py --anios 2017 2018 ... 2026             # carga (requiere DATABASE_URL)
+"""
+
+import argparse
+import os
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date
+
+import psycopg
+import requests
+
+URL_CREDITO = "https://www.presupuestoabierto.gob.ar/api/v1/credito"
+URL_IPC = "https://apis.datos.gob.ar/series/api/series/"
+SERIE_IPC = "148.3_INIVELNAL_DICI_M_26"
+JURISDICCION_PODER_LEGISLATIVO = "1"
+# Presupuesto Abierto publica los montos en millones de pesos.
+PESOS_POR_UNIDAD = 1_000_000
+USER_AGENT = {"User-Agent": "cule-ar-cargador"}
+
+# El resto de los servicios de la jurisdicción (AGN, Defensorías, etc.) queda como 'organismo_externo'.
+GRUPOS = {
+    312: ("camara", "senado"),
+    313: ("camara", "diputados"),
+    314: ("servicio_comun", None),  # Biblioteca del Congreso
+    315: ("servicio_comun", None),  # Imprenta del Congreso
+    316: ("servicio_comun", None),  # Dirección de Ayuda Social para el Personal del Congreso
+    369: ("servicio_comun", None),  # Oficina de Presupuesto del Congreso
+}
+
+FUENTE_PRESUPUESTO = (
+    "presupuesto_abierto_credito",
+    "Presupuesto Abierto · Crédito del Poder Legislativo Nacional",
+    "Ministerio de Economía",
+    "https://www.presupuestoabierto.gob.ar/sici/",
+    True,
+)
+FUENTE_IPC = (
+    "indec_ipc_nacional",
+    "INDEC · IPC nivel general nacional (series de tiempo de datos.gob.ar)",
+    "INDEC",
+    f"https://datos.gob.ar/series/api/series/?ids={SERIE_IPC}",
+    True,
+)
+
+
+@dataclass
+class Gasto:
+    servicio_id: int
+    servicio: str
+    inciso_id: int
+    inciso: str
+    vigente: float = 0
+    devengado: float = 0
+    pagado: float = 0
+
+
+def consultar_gasto(anio: int, token: str) -> list[Gasto]:
+    cuerpo = {
+        "title": f"Cule.ar - Poder Legislativo {anio}",
+        "ejercicios": [anio],
+        "columns": ["servicio_id", "servicio_desc", "inciso_id", "inciso_desc",
+                    "credito_vigente", "credito_devengado", "credito_pagado"],
+        "filters": [{"column": "jurisdiccion_id", "operator": "equal", "value": JURISDICCION_PODER_LEGISLATIVO}],
+    }
+    # La documentación pide un token Bearer; algunas guías lo mandan sin prefijo. Se prueban las dos formas.
+    for autorizacion in (f"Bearer {token}", token):
+        respuesta = requests.post(URL_CREDITO, params={"format": "json"}, json=cuerpo, timeout=120,
+                                  headers={"Authorization": autorizacion, **USER_AGENT})
+        if respuesta.status_code != 401:
+            break
+    if not respuesta.ok:
+        raise SystemExit(f"{anio}: HTTP {respuesta.status_code}\n{respuesta.text[:2000]}")
+
+    # Se suma por servicio e inciso por si la API devuelve más de una fila para la misma combinación.
+    gastos: dict[tuple[int, int], Gasto] = {}
+    for fila in respuesta.json():
+        servicio_id, inciso_id = int(fila["servicio_id"]), int(fila["inciso_id"])
+        gasto = gastos.setdefault(
+            (servicio_id, inciso_id), Gasto(servicio_id, fila["servicio_desc"], inciso_id, fila["inciso_desc"])
+        )
+        gasto.vigente += float(fila["credito_vigente"] or 0) * PESOS_POR_UNIDAD
+        gasto.devengado += float(fila["credito_devengado"] or 0) * PESOS_POR_UNIDAD
+        gasto.pagado += float(fila["credito_pagado"] or 0) * PESOS_POR_UNIDAD
+    return list(gastos.values())
+
+
+def consultar_ipc_anual() -> dict[int, tuple[float, int]]:
+    """Promedio anual del IPC mensual y cuántos meses lo forman."""
+    respuesta = requests.get(URL_IPC, params={"ids": SERIE_IPC, "limit": 1000, "format": "json"}, timeout=60, headers=USER_AGENT)
+    respuesta.raise_for_status()
+    por_anio = defaultdict(list)
+    for fecha, valor in respuesta.json()["data"]:
+        if valor is not None:
+            por_anio[int(fecha[:4])].append(float(valor))
+    return {anio: (sum(valores) / len(valores), len(valores)) for anio, valores in por_anio.items()}
+
+
+def formatear_millones(pesos: float) -> str:
+    """En millones, con punto de miles y coma decimal: 220.000,0."""
+    return f"{pesos / PESOS_POR_UNIDAD:>14,.1f}".replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def mostrar(anio: int, gastos: list[Gasto]) -> None:
+    por_servicio = defaultdict(float)
+    for gasto in gastos:
+        por_servicio[(gasto.servicio_id, gasto.servicio)] += gasto.devengado
+    print(f"\n=== {anio}: devengado en millones de pesos corrientes ===")
+    for (servicio_id, nombre), devengado in sorted(por_servicio.items(), key=lambda item: -item[1]):
+        grupo = GRUPOS.get(servicio_id, ("organismo_externo", None))[0]
+        print(f"{servicio_id:>4} {nombre[:55]:<55} {grupo:<18} {formatear_millones(devengado)}")
+
+
+def guardar_fuente(cur: psycopg.Cursor, fuente: tuple) -> int:
+    return cur.execute(
+        """
+        insert into fuente (codigo, nombre, organismo, url, es_oficial) values (%s, %s, %s, %s, %s)
+        on conflict (codigo) do update set descargado_en = now()
+        returning id
+        """,
+        fuente,
+    ).fetchone()[0]
+
+
+def guardar(conexion: psycopg.Connection, gastos_por_anio: dict[int, list[Gasto]], ipc: dict[int, tuple[float, int]]) -> None:
+    with conexion.cursor() as cur:
+        fuente_gasto = guardar_fuente(cur, FUENTE_PRESUPUESTO)
+        fuente_ipc = guardar_fuente(cur, FUENTE_IPC)
+
+        servicios = {g.servicio_id: g.servicio for gastos in gastos_por_anio.values() for g in gastos}
+        cur.executemany(
+            """
+            insert into servicio_presupuestario (id, nombre, grupo, camara) values (%s, %s, %s, %s)
+            on conflict (id) do update set nombre = excluded.nombre, grupo = excluded.grupo, camara = excluded.camara
+            """,
+            [(i, nombre, *GRUPOS.get(i, ("organismo_externo", None))) for i, nombre in servicios.items()],
+        )
+
+        for anio, gastos in gastos_por_anio.items():
+            # Reemplaza el año entero: si un servicio o inciso desaparece de la fuente, desaparece de la base.
+            cur.execute("delete from gasto where anio = %s", (anio,))
+            cur.executemany(
+                """
+                insert into gasto (anio, servicio_id, inciso_id, inciso, credito_vigente, credito_devengado, credito_pagado, fuente_id)
+                values (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                [(anio, g.servicio_id, g.inciso_id, g.inciso, g.vigente, g.devengado, g.pagado, fuente_gasto) for g in gastos],
+            )
+            print(f"{anio}: {len(gastos)} filas de gasto")
+
+        cur.executemany(
+            """
+            insert into ipc_anual (anio, indice, meses, fuente_id) values (%s, %s, %s, %s)
+            on conflict (anio) do update set indice = excluded.indice, meses = excluded.meses, fuente_id = excluded.fuente_id
+            """,
+            [(anio, indice, meses, fuente_ipc) for anio, (indice, meses) in ipc.items()],
+        )
+        print(f"IPC: {len(ipc)} años ({min(ipc)}-{max(ipc)})")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--anios", type=int, nargs="+", default=[date.today().year])
+    parser.add_argument("--sin-guardar", action="store_true", help="solo mostrar el resumen, sin tocar la base")
+    args = parser.parse_args()
+
+    token = os.environ.get("PRESUPUESTO_ABIERTO_TOKEN")
+    if not token:
+        raise SystemExit("Falta PRESUPUESTO_ABIERTO_TOKEN. Pedilo gratis en https://www.presupuestoabierto.gob.ar/sici/api-pac")
+
+    gastos_por_anio = {anio: consultar_gasto(anio, token) for anio in args.anios}
+    for anio, gastos in gastos_por_anio.items():
+        mostrar(anio, gastos)
+    if args.sin_guardar:
+        return
+
+    ipc = consultar_ipc_anual()
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conexion:
+        guardar(conexion, gastos_por_anio, ipc)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,11 +1,12 @@
 import { useEffect } from "react";
-import { usePedido, type ResumenVotaciones } from "./api";
+import { usePedido, type ResumenGasto, type ResumenVotaciones } from "./api";
 import { SelectorAnios } from "./componentes/SelectorAnios";
 import { anioActualArgentina } from "./formato";
 import { cambiarAniosDelLink, rutaDe, useAniosDelLink, usePantalla, type Pantalla } from "./navegacion";
 import { Actividad } from "./secciones/Actividad";
 import { AvisoLegal } from "./secciones/AvisoLegal";
 import { DetalleVotaciones } from "./secciones/DetalleVotaciones";
+import { Gasto } from "./secciones/Gasto";
 import { Portada } from "./secciones/Portada";
 import { Presentismo } from "./secciones/Presentismo";
 import { Proximamente } from "./secciones/Proximamente";
@@ -20,8 +21,8 @@ const MENU: { pantalla: Pantalla; nombre: string }[] = [
 ];
 
 // Del primer año con datos hasta el actual, sin huecos: un año sin datos se ve como tal, no desaparece.
-function aniosDisponibles(resumen: ResumenVotaciones | null): number[] {
-  const primero = Math.min(ANIO_ACTUAL, ...(resumen?.anios.map((fila) => fila.anio) ?? []));
+function aniosDisponibles(...conDatos: ({ anios: { anio: number }[] } | null)[]): number[] {
+  const primero = Math.min(ANIO_ACTUAL, ...conDatos.flatMap((resumen) => resumen?.anios.map((fila) => fila.anio) ?? []));
   return Array.from({ length: ANIO_ACTUAL - primero + 1 }, (_, i) => primero + i);
 }
 
@@ -31,6 +32,10 @@ function Tablero() {
   const seleccionados = delLink.length > 0 ? delLink : [ANIO_ACTUAL];
   const resumen = usePedido<ResumenVotaciones>("/api/votaciones/resumen");
   const datos = resumen.estado === "listo" ? resumen.datos : null;
+  const pedidoGasto = usePedido<ResumenGasto>("/api/gasto/resumen");
+  const gasto = pedidoGasto.estado === "listo" ? pedidoGasto.datos : null;
+  const gastoSeleccionado = gasto?.anios.filter((fila) => seleccionados.includes(fila.anio)) ?? [];
+  const elegirAnio = (anio: number) => cambiarAniosDelLink([anio]);
 
   const filas = datos?.anios.filter((fila) => seleccionados.includes(fila.anio)) ?? [];
   const aniosSinDatos = seleccionados.filter((anio) => !filas.some((fila) => fila.anio === anio));
@@ -38,17 +43,20 @@ function Tablero() {
   return (
     <>
       <div className="filtro-anios">
-        <SelectorAnios disponibles={aniosDisponibles(datos)} seleccionados={seleccionados} anioActual={ANIO_ACTUAL} onCambio={cambiarAniosDelLink} />
+        <SelectorAnios disponibles={aniosDisponibles(datos, gasto)} seleccionados={seleccionados} anioActual={ANIO_ACTUAL} onCambio={cambiarAniosDelLink} />
       </div>
-      {resumen.estado === "error" && <p className="aviso aviso--error">No pudimos traer los datos. Probá de nuevo en un rato.</p>}
-      <Portada anios={seleccionados} filas={filas} />
+      {(resumen.estado === "error" || pedidoGasto.estado === "error") && (
+        <p className="aviso aviso--error">No pudimos traer los datos. Probá de nuevo en un rato.</p>
+      )}
+      <Portada anios={seleccionados} filas={filas} gasto={gastoSeleccionado} fuentesGasto={gasto?.fuentes ?? []} />
+      {gasto && <Gasto resumen={gasto} anios={seleccionados} onElegirAnio={elegirAnio} />}
       {datos && (
         <Votaciones
           filas={filas}
           aniosSinDatos={aniosSinDatos}
           aclaracion={datos.aclaracion}
           variosAnios={seleccionados.length > 1}
-          onElegirAnio={(anio) => cambiarAniosDelLink([anio])}
+          onElegirAnio={elegirAnio}
         />
       )}
       <Actividad anios={seleccionados} />

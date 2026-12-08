@@ -15,12 +15,22 @@ interface Props<T extends { anio: number; enCurso: boolean }> {
   series: Serie<T>[];
   // Si está, tocar la barra de un año lo elige para ver su desglose.
   onElegirAnio?: (anio: number) => void;
+  // Cómo se escriben los valores en tabla y tooltip, y en el eje. Por defecto, números enteros.
+  formato?: (valor: number) => string;
+  formatoEje?: (valor: number) => string;
 }
 
 const marcarEnCurso = (fila: { anio: number; enCurso: boolean }) => `${fila.anio}${fila.enCurso ? "*" : ""}`;
 
 // Evolución por año en barras (apiladas si hay más de una serie), con vista de tabla para quien quiera los números exactos.
-export function GraficoPorAnio<T extends { anio: number; enCurso: boolean }>({ titulo, filas, series, onElegirAnio }: Props<T>) {
+export function GraficoPorAnio<T extends { anio: number; enCurso: boolean }>({
+  titulo,
+  filas,
+  series,
+  onElegirAnio,
+  formato = formatearNumero,
+  formatoEje = formato,
+}: Props<T>) {
   const [verTabla, setVerTabla] = useState(false);
   const datos = filas.map((fila) => ({ ...fila, etiqueta: marcarEnCurso(fila) }));
   const hayEnCurso = filas.some((fila) => fila.enCurso);
@@ -50,7 +60,7 @@ export function GraficoPorAnio<T extends { anio: number; enCurso: boolean }>({ t
                 <td>{fila.etiqueta}</td>
                 {series.map((serie) => (
                   <td key={serie.clave} className="tabla__numero">
-                    {formatearNumero(Number(fila[serie.clave]))}
+                    {formato(Number(fila[serie.clave]))}
                   </td>
                 ))}
               </tr>
@@ -62,8 +72,8 @@ export function GraficoPorAnio<T extends { anio: number; enCurso: boolean }>({ t
           <BarChart data={datos} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--grilla)" />
             <XAxis dataKey="etiqueta" {...EJE_X} />
-            <YAxis {...EJE_Y} />
-            <Tooltip {...TOOLTIP} formatter={(valor) => formatearNumero(Number(valor))} />
+            <YAxis {...EJE_Y} tickFormatter={formatoEje} width={formatoEje === formatearNumero ? 40 : 80} />
+            <Tooltip {...TOOLTIP} formatter={(valor) => formato(Number(valor))} />
             {series.length > 1 && <Legend iconType="square" wrapperStyle={{ fontSize: 13 }} formatter={(nombre) => <span className="leyenda-grafico">{nombre}</span>} />}
             {series.map((serie, i) => (
               <Bar

@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from "express";
+import { anioActualArgentina, FUENTE_JSON, leerAnios, type Fuente } from "./comun.js";
 import { pool } from "./db.js";
 
 const CAMARAS = ["diputados", "senado"] as const;
@@ -9,14 +10,6 @@ const URL_ACTA_OFICIAL: Record<Camara, ((actaId: number) => string) | null> = {
   diputados: (actaId) => `https://votaciones.hcdn.gob.ar/pdf/acta/${actaId}`,
   senado: null,
 };
-
-interface Fuente {
-  nombre: string;
-  organismo: string;
-  url: string;
-  esOficial: boolean;
-  descargadoEn: string;
-}
 
 interface Votacion {
   actaId: number;
@@ -44,14 +37,6 @@ interface ResumenAnio {
   negativas: number;
   fuentes: Fuente[];
 }
-
-const FUENTE_JSON = `jsonb_build_object(
-    'nombre', f.nombre,
-    'organismo', f.organismo,
-    'url', f.url,
-    'esOficial', f.es_oficial,
-    'descargadoEn', f.descargado_en
-  )`;
 
 // Año calendario en hora argentina: una votación del 31/12 a las 23 h no se corre al año siguiente.
 const ANIO_ARGENTINA = `extract(year from v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::int`;
@@ -124,18 +109,6 @@ const PRESENTISMO = `
 function leerCamara(valor: unknown): Camara | null {
   if (valor === undefined) return "diputados";
   return CAMARAS.find((camara) => camara === valor) ?? null;
-}
-
-// "2024,2025" -> [2024, 2025]; sin parámetro -> todos los años.
-function leerAnios(valor: unknown): number[] | null | undefined {
-  if (valor === undefined) return null;
-  if (typeof valor !== "string" || !/^\d{4}(,\d{4})*$/.test(valor)) return undefined;
-  return valor.split(",").map(Number);
-}
-
-function anioActualArgentina(): number {
-  const anio = new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
-  return Number(anio);
 }
 
 // Para las rutas que exigen años: responde 400 y devuelve null si faltan o son inválidos.
