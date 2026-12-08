@@ -48,7 +48,14 @@ function Tablero() {
       {(resumen.estado === "error" || pedidoGasto.estado === "error") && (
         <p className="aviso aviso--error">No pudimos traer los datos. Probá de nuevo en un rato.</p>
       )}
-      <Portada anios={seleccionados} filas={filas} gasto={gastoSeleccionado} fuentesGasto={gasto?.fuentes ?? []} />
+      <Portada
+        anios={seleccionados}
+        filas={filas}
+        gasto={gastoSeleccionado}
+        fuentesGasto={gasto?.fuentes ?? []}
+        fuentesIpc={gasto?.fuentesIndicadores.ipc ?? []}
+        pesosConstantesDe={gasto?.pesosConstantesDe ?? null}
+      />
       {gasto && <Gasto resumen={gasto} anios={seleccionados} onElegirAnio={elegirAnio} />}
       {datos && (
         <Votaciones

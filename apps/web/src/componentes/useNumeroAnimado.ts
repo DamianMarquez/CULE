@@ -21,7 +21,7 @@ export function useNumeroAnimado(valor: number): number {
     const avanzar = (ahora: number) => {
       const progreso = Math.min((ahora - comienzo) / DURACION_MS, 1);
       const suavizado = 1 - (1 - progreso) ** 3;
-      const actual = Math.round(inicio + (valor - inicio) * suavizado);
+      const actual = inicio + (valor - inicio) * suavizado;
       desde.current = actual;
       setMostrado(actual);
       if (progreso < 1) cuadro = requestAnimationFrame(avanzar);

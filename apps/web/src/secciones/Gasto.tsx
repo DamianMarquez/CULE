@@ -5,7 +5,8 @@ import { TOOLTIP } from "../componentes/estiloGraficos";
 import { GraficoPorAnio } from "../componentes/GraficoPorAnio";
 import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
-import { formatearPesos, formatearPesosCorto, formatearPorcentaje } from "../formato";
+import { armarVistas, type IdVista, type Vista } from "../componentes/vistasGasto";
+import { formatearPorcentaje } from "../formato";
 
 interface Props {
   resumen: ResumenGasto;
@@ -13,40 +14,38 @@ interface Props {
   onElegirAnio: (anio: number) => void;
 }
 
-const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const COLORES = ["var(--serie-1)", "var(--serie-2)", "var(--serie-3)", "var(--serie-4)"];
 // La torta muestra los tres incisos más grandes y junta el resto, para no pasar de cuatro colores.
 const INCISOS_VISIBLES = 3;
+const unDecimal = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 
 const diasDelAnio = (anio: number) => (Date.UTC(anio + 1, 0, 1) - Date.UTC(anio, 0, 1)) / 86_400_000;
 
-function DesgloseAnio({ fila, ajustar }: { fila: GastoAnio; ajustar: (valor: number) => number }) {
+function detalleTotal(fila: GastoAnio, vista: Vista, valor: number): string {
+  if (fila.enCurso) return `Año en curso: lleva gastado el ${formatearPorcentaje(fila.congreso.devengado, fila.congreso.vigente)} de lo autorizado`;
+  if (vista.id === "estado") return `De cada $1.000 que gasta el Estado nacional, $${unDecimal.format(valor * 1000)} van al Congreso`;
+  return "Devengado en el año";
+}
+
+function DesgloseAnio({ fila, vista }: { fila: GastoAnio; vista: Vista }) {
+  const ver = (pesos: number) => vista.convertir(pesos, fila) ?? 0;
   const incisos = fila.porInciso.slice(0, INCISOS_VISIBLES).map((inciso) => ({ ...inciso }));
   const resto = fila.porInciso.slice(INCISOS_VISIBLES).reduce((total, inciso) => total + inciso.devengado, 0);
   if (resto > 0) incisos.push({ nombre: "Otros", devengado: resto });
-  const torta = incisos.map((inciso) => ({ nombre: inciso.nombre, valor: ajustar(inciso.devengado) }));
   const externos = fila.porServicio.filter((servicio) => servicio.grupo === "organismo_externo");
+  const total = ver(fila.congreso.devengado);
 
   return (
     <>
       <div className="numeros">
-        <NumeroGrande
-          etiqueta="Gasto del Congreso"
-          valor={ajustar(fila.congreso.devengado)}
-          formato={formatearPesos}
-          detalle={
-            fila.enCurso
-              ? `Año en curso: lleva gastado el ${formatearPorcentaje(fila.congreso.devengado, fila.congreso.vigente)} de lo autorizado`
-              : "Devengado en el año"
-          }
-        />
-        <NumeroGrande etiqueta="Diputados" valor={ajustar(fila.porCamara.diputados)} formato={formatearPesos} />
-        <NumeroGrande etiqueta="Senado" valor={ajustar(fila.porCamara.senado)} formato={formatearPesos} />
-        {!fila.enCurso && (
+        <NumeroGrande etiqueta="Gasto del Congreso" valor={total} formato={vista.formato} detalle={detalleTotal(fila, vista, total)} />
+        <NumeroGrande etiqueta="Diputados" valor={ver(fila.porCamara.diputados)} formato={vista.formato} />
+        <NumeroGrande etiqueta="Senado" valor={ver(fila.porCamara.senado)} formato={vista.formato} />
+        {vista.esMonto && !fila.enCurso && (
           <NumeroGrande
             etiqueta="Por día"
-            valor={ajustar(fila.congreso.devengado) / diasDelAnio(fila.anio)}
-            formato={formatearPesos}
+            valor={total / diasDelAnio(fila.anio)}
+            formato={vista.formato}
             detalle={`Gasto del año dividido ${diasDelAnio(fila.anio)} días (cálculo propio)`}
           />
         )}
@@ -59,22 +58,22 @@ function DesgloseAnio({ fila, ajustar }: { fila: GastoAnio; ajustar: (valor: num
           </figcaption>
           <ResponsiveContainer width="100%" height={240}>
             <PieChart>
-              <Pie data={torta} dataKey="valor" nameKey="nombre" innerRadius="55%" outerRadius="90%" stroke="var(--superficie)" strokeWidth={2}>
-                {torta.map((porcion, i) => (
-                  <Cell key={porcion.nombre} fill={COLORES[i]} />
+              <Pie data={incisos} dataKey="devengado" nameKey="nombre" innerRadius="55%" outerRadius="90%" stroke="var(--superficie)" strokeWidth={2}>
+                {incisos.map((inciso, i) => (
+                  <Cell key={inciso.nombre} fill={COLORES[i]} />
                 ))}
               </Pie>
-              <Tooltip {...TOOLTIP} formatter={(valor) => formatearPesos(Number(valor))} />
+              <Tooltip {...TOOLTIP} formatter={(valor) => vista.formato(ver(Number(valor)))} />
             </PieChart>
           </ResponsiveContainer>
         </figure>
         <ul className="leyenda leyenda--columna">
-          {torta.map((porcion, i) => (
-            <li key={porcion.nombre}>
+          {incisos.map((inciso, i) => (
+            <li key={inciso.nombre}>
               <span className="leyenda__marca" style={{ background: COLORES[i] }} />
               <span>
-                <strong>{porcion.nombre}</strong>: {formatearPesos(porcion.valor)} (
-                {formatearPorcentaje(porcion.valor, ajustar(fila.congreso.devengado))})
+                <strong>{inciso.nombre}</strong>: {formatearPorcentaje(inciso.devengado, fila.congreso.devengado)}
+                {vista.esMonto && ` (${vista.formato(ver(inciso.devengado))})`}
               </span>
             </li>
           ))}
@@ -84,14 +83,14 @@ function DesgloseAnio({ fila, ajustar }: { fila: GastoAnio; ajustar: (valor: num
       {externos.length > 0 && (
         <details className="desplegable">
           <summary>
-            Aparte: organismos que dependen del Congreso pero no son el Congreso, {formatearPesos(ajustar(fila.organismosExternos))}
+            Aparte: organismos que dependen del Congreso pero no son el Congreso, {vista.formato(ver(fila.organismosExternos))}
           </summary>
           <table className="tabla">
             <tbody>
               {externos.map((servicio) => (
                 <tr key={servicio.nombre}>
                   <td>{servicio.nombre}</td>
-                  <td className="tabla__numero">{formatearPesos(ajustar(servicio.devengado))}</td>
+                  <td className="tabla__numero">{vista.formato(ver(servicio.devengado))}</td>
                 </tr>
               ))}
             </tbody>
@@ -104,56 +103,64 @@ function DesgloseAnio({ fila, ajustar }: { fila: GastoAnio; ajustar: (valor: num
 
 // Gasto devengado del Congreso. Con un año, el desglose; con varios, la evolución por cámara.
 export function Gasto({ resumen, anios, onElegirAnio }: Props) {
-  const [constantes, setConstantes] = useState(true);
-  const base = resumen.pesosConstantesDe;
-  const usarConstantes = constantes && base !== null;
-  const filas = resumen.anios.filter((fila) => anios.includes(fila.anio));
-  const aniosSinDatos = anios.filter((anio) => !filas.some((fila) => fila.anio === anio));
-  const sinIpc = usarConstantes ? filas.filter((fila) => fila.factorPesosConstantes === null).map((fila) => fila.anio) : [];
+  const vistas = armarVistas(resumen);
+  const [idVista, setIdVista] = useState<IdVista>(resumen.pesosConstantesDe ? "pesos-hoy" : "pesos-corrientes");
+  const vista = vistas.find((opcion) => opcion.id === idVista)!;
 
-  const ajustarDe = (fila: GastoAnio) => (valor: number) =>
-    usarConstantes && fila.factorPesosConstantes !== null ? valor * fila.factorPesosConstantes : valor;
-  const unidad = usarConstantes
-    ? `Pesos de ${base.anio}${base.meses < 12 ? ` (promedio enero a ${MESES[base.meses - 1]})` : ""}, ajustados por inflación con el IPC del INDEC.`
-    : "Pesos de cada año, sin ajustar por inflación: no sirven para comparar años entre sí.";
-  const nota = `${unidad} M = millones de pesos.`;
+  const filas = resumen.anios.filter((fila) => anios.includes(fila.anio));
+  const aniosSinGasto = anios.filter((anio) => !filas.some((fila) => fila.anio === anio));
+  // Un año sin el dato que pide la vista (ej. PBI del año en curso) queda afuera y avisado, en vez de mostrarse en otra unidad.
+  const conDato = filas.filter((fila) => vista.convertir(fila.congreso.devengado, fila) !== null);
+  const sinDato = filas.filter((fila) => !conDato.includes(fila)).map((fila) => fila.anio);
+  const fuentes = vista.indicador ? [...resumen.fuentes, ...resumen.fuentesIndicadores[vista.indicador]] : resumen.fuentes;
 
   return (
-    <Seccion id="gasto" titulo={anios.length > 1 ? "Cuánto gastó el Congreso por año" : "Cuánto gastó el Congreso"} bajada={resumen.aclaracion} fuentes={usarConstantes ? [...resumen.fuentes, ...resumen.fuentesIpc] : resumen.fuentes}>
+    <Seccion
+      id="gasto"
+      titulo={anios.length > 1 ? "Cuánto gastó el Congreso por año" : "Cuánto gastó el Congreso"}
+      bajada={resumen.aclaracion}
+      fuentes={fuentes}
+    >
       <div className="filtros">
         <label>
-          <input type="checkbox" checked={usarConstantes} disabled={base === null} onChange={(evento) => setConstantes(evento.target.checked)} />{" "}
-          Ajustar por inflación
+          Ver en{" "}
+          <select value={idVista} onChange={(evento) => setIdVista(evento.target.value as IdVista)}>
+            {vistas.map((opcion) => (
+              <option key={opcion.id} value={opcion.id}>{opcion.nombre}</option>
+            ))}
+          </select>
         </label>
-        <span className="nota">{nota}</span>
+        <span className="nota">{vista.nota}</span>
       </div>
-      {aniosSinDatos.length > 0 && <p className="aviso">Sin gasto cargado para {aniosSinDatos.join(", ")}.</p>}
-      {sinIpc.length > 0 && <p className="aviso">Sin IPC para {sinIpc.join(", ")}: esos años quedan en pesos de su momento.</p>}
+      {aniosSinGasto.length > 0 && <p className="aviso">Sin gasto cargado para {aniosSinGasto.join(", ")}.</p>}
+      {sinDato.length > 0 && (
+        <p className="aviso">
+          Sin {vista.faltante} para {sinDato.join(", ")}: {sinDato.length > 1 ? "esos años no se muestran" : "ese año no se muestra"} en
+          esta vista.
+        </p>
+      )}
 
       {anios.length > 1 ? (
         <GraficoPorAnio
           titulo="Gasto devengado por año"
-          filas={filas.map((fila) => {
-            const ajustar = ajustarDe(fila);
-            return {
-              anio: fila.anio,
-              enCurso: fila.enCurso,
-              diputados: ajustar(fila.porCamara.diputados),
-              senado: ajustar(fila.porCamara.senado),
-              comunes: ajustar(fila.porCamara.serviciosComunes),
-            };
-          })}
+          filas={conDato.map((fila) => ({
+            anio: fila.anio,
+            enCurso: fila.enCurso,
+            diputados: vista.convertir(fila.porCamara.diputados, fila)!,
+            senado: vista.convertir(fila.porCamara.senado, fila)!,
+            comunes: vista.convertir(fila.porCamara.serviciosComunes, fila)!,
+          }))}
           series={[
             { clave: "diputados", nombre: "Diputados", color: "var(--serie-1)" },
             { clave: "senado", nombre: "Senado", color: "var(--serie-2)" },
             { clave: "comunes", nombre: "Servicios comunes", color: "var(--serie-3)" },
           ]}
-          formato={formatearPesos}
-          formatoEje={formatearPesosCorto}
+          formato={vista.formato}
+          formatoEje={vista.formatoEje}
           onElegirAnio={onElegirAnio}
         />
       ) : (
-        filas.map((fila) => <DesgloseAnio key={fila.anio} fila={fila} ajustar={ajustarDe(fila)} />)
+        conDato.map((fila) => <DesgloseAnio key={fila.anio} fila={fila} vista={vista} />)
       )}
     </Seccion>
   );

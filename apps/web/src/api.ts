@@ -51,7 +51,15 @@ export interface ActividadPorDia {
 }
 
 export interface PresentismoLegisladores {
-  legisladores: { nombre: string; votaciones: number; ausencias: number }[];
+  legisladores: {
+    nombre: string;
+    votaciones: number;
+    ausencias: number;
+    // Sesiones con votación nominal en las que figuraba; ausente = faltó a todas sus votaciones; parcial = solo a algunas.
+    sesiones: number;
+    sesionesAusente: number;
+    sesionesParcial: number;
+  }[];
   fuentes: Fuente[];
 }
 
@@ -66,6 +74,7 @@ export interface GastoAnio {
   porInciso: { nombre: string; devengado: number }[];
   porServicio: { nombre: string; grupo: GrupoGasto; devengado: number }[];
   factorPesosConstantes: number | null;
+  referencias: { dolar: number | null; pbi: number | null; gastoEstado: number | null };
 }
 
 export interface ResumenGasto {
@@ -73,7 +82,7 @@ export interface ResumenGasto {
   pesosConstantesDe: { anio: number; meses: number } | null;
   anios: GastoAnio[];
   fuentes: Fuente[];
-  fuentesIpc: Fuente[];
+  fuentesIndicadores: Record<"ipc" | "dolar" | "pbi" | "gastoEstado", Fuente[]>;
 }
 
 export type Pedido<T> = { estado: "cargando" } | { estado: "error" } | { estado: "listo"; datos: T };

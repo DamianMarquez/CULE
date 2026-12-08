@@ -1,21 +1,27 @@
 const ZONA_ARGENTINA = "America/Argentina/Buenos_Aires";
 
-const numero = new Intl.NumberFormat("es-AR");
+const numero = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const porcentaje = new Intl.NumberFormat("es-AR", { style: "percent", maximumFractionDigits: 0 });
 const fecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: ZONA_ARGENTINA });
 
 export const formatearNumero = (valor: number) => numero.format(valor);
 
-// Plata: en millones de pesos (M), que es como la publica el presupuesto. "$ 836.800 M".
-export const formatearPesos = (pesos: number) => `$ ${numero.format(Math.round(pesos / 1e6))} M`;
-
-// Versión corta para ejes de gráficos: "837 mil M", "1,2 bill.".
+// Plata: en millones (M), que es como la publica el presupuesto. "$ 836.800 M", "US$ 1,8 M" (un decimal si es chico).
 const unDecimal = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
-export function formatearPesosCorto(pesos: number): string {
-  if (pesos >= 1e12) return `${unDecimal.format(pesos / 1e12)} bill.`;
-  if (pesos >= 1e9) return `${numero.format(Math.round(pesos / 1e9))} mil M`;
-  return `${numero.format(Math.round(pesos / 1e6))} M`;
+const millones = (monto: number) => (monto < 1e8 ? unDecimal : numero).format(monto / 1e6);
+export const formatearPesos = (pesos: number) => `$ ${millones(pesos)} M`;
+export const formatearDolares = (dolares: number) => `US$ ${millones(dolares)} M`;
+
+// Versión corta para ejes de gráficos, sin moneda: "837 mil M", "1,2 bill.".
+export function formatearMontoCorto(monto: number): string {
+  if (monto >= 1e12) return `${unDecimal.format(monto / 1e12)} bill.`;
+  if (monto >= 1e9) return `${numero.format(monto / 1e9)} mil M`;
+  return `${numero.format(monto / 1e6)} M`;
 }
+
+// Proporciones chicas (0,00045 -> "0,045 %"): dos cifras significativas para que no queden en cero.
+const proporcion = new Intl.NumberFormat("es-AR", { style: "percent", maximumSignificantDigits: 2 });
+export const formatearProporcion = (valor: number) => proporcion.format(valor);
 export const formatearPorcentaje = (parte: number, total: number) => porcentaje.format(total === 0 ? 0 : parte / total);
 export const formatearFecha = (iso: string) => fecha.format(new Date(iso));
 

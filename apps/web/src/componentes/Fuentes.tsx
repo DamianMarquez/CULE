@@ -7,7 +7,8 @@ interface Props {
 
 // Siempre a la vista, debajo del dato. Las fuentes no oficiales se marcan para que nadie las tome como palabra final.
 export function Fuentes({ fuentes }: Props) {
-  const unicas = [...new Map(fuentes.map((fuente) => [fuente.url, fuente])).values()];
+  // Dos datasets pueden compartir la página del portal: se distinguen por nombre.
+  const unicas = [...new Map(fuentes.map((fuente) => [`${fuente.url}|${fuente.nombre}`, fuente])).values()];
   if (unicas.length === 0) return null;
 
   return (
@@ -15,7 +16,7 @@ export function Fuentes({ fuentes }: Props) {
       <span className="fuentes__titulo">{unicas.length > 1 ? "Fuentes originales" : "Fuente original"} (revisá el dato ahí):</span>
       <ul>
         {unicas.map((fuente) => (
-          <li key={fuente.url}>
+          <li key={`${fuente.url}|${fuente.nombre}`}>
             <a href={fuente.url} target="_blank" rel="noreferrer">
               {fuente.nombre} ↗
             </a>{" "}
