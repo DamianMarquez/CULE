@@ -12,12 +12,12 @@ export function Fuentes({ fuentes }: Props) {
 
   return (
     <footer className="fuentes">
-      <span className="fuentes__titulo">Fuente{unicas.length > 1 ? "s" : ""}:</span>
+      <span className="fuentes__titulo">{unicas.length > 1 ? "Fuentes originales" : "Fuente original"} (revisá el dato ahí):</span>
       <ul>
         {unicas.map((fuente) => (
           <li key={fuente.url}>
             <a href={fuente.url} target="_blank" rel="noreferrer">
-              {fuente.nombre}
+              {fuente.nombre} ↗
             </a>{" "}
             · {fuente.organismo} · descargado el {formatearFecha(fuente.descargadoEn)}
             {!fuente.esOficial && (

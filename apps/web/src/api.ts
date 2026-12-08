@@ -37,6 +37,7 @@ export interface Votacion {
   periodo: number;
   reunion: number;
   fuente: Fuente;
+  urlActaOficial: string | null;
 }
 
 export interface VotacionesDelAnio {
