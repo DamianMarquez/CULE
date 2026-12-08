@@ -66,6 +66,7 @@ export interface GastoAnio {
   porInciso: { nombre: string; devengado: number }[];
   porServicio: { nombre: string; grupo: GrupoGasto; devengado: number }[];
   factorPesosConstantes: number | null;
+  referencias: { dolar: number | null; pbi: number | null; gastoEstado: number | null };
 }
 
 export interface ResumenGasto {
@@ -73,7 +74,7 @@ export interface ResumenGasto {
   pesosConstantesDe: { anio: number; meses: number } | null;
   anios: GastoAnio[];
   fuentes: Fuente[];
-  fuentesIpc: Fuente[];
+  fuentesIndicadores: Record<"ipc" | "dolar" | "pbi" | "gastoEstado", Fuente[]>;
 }
 
 export type Pedido<T> = { estado: "cargando" } | { estado: "error" } | { estado: "listo"; datos: T };

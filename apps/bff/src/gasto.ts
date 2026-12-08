@@ -32,7 +32,18 @@ interface GastoAnio {
   porServicio: (Importe & { grupo: Grupo })[];
   // Multiplicar por este factor pasa los pesos del año a pesos del año base del IPC. null si no hay IPC para el año.
   factorPesosConstantes: number | null;
+  // Para leer el gasto de otras formas. null si no hay dato para el año.
+  referencias: {
+    dolar: number | null; // $ por USD, promedio del año (A 3500)
+    pbi: number | null; // PBI a precios corrientes, en pesos
+    gastoEstado: number | null; // gasto devengado de toda la Administración Nacional, en pesos
+  };
 }
+
+type Indicador = "ipc" | "dolar_oficial" | "pbi_nominal" | "gasto_administracion_nacional";
+
+// Nombre de cada indicador en la respuesta.
+const CLAVES = { ipc: "ipc", dolar_oficial: "dolar", pbi_nominal: "pbi", gasto_administracion_nacional: "gastoEstado" } as const;
 
 const GASTO_DE_ANIOS = `
   select g.anio::int,
@@ -49,14 +60,20 @@ const GASTO_DE_ANIOS = `
    where $1::int[] is null or g.anio = any($1)
    order by g.anio, g.inciso_id`;
 
-const IPC = `select anio::int, indice::float8, meses::int from ipc_anual order by anio`;
+const INDICADORES = `
+  select anio::int, indicador::text, valor::float8, periodos::int
+    from indicador_anual
+   order by anio`;
 
-const FUENTES = `
-  select distinct ${FUENTE_JSON} as fuente,
-         f.id in (select fuente_id from ipc_anual) as "esIpc"
+const FUENTES_GASTO = `
+  select distinct ${FUENTE_JSON} as fuente
     from fuente f
-   where f.id in (select fuente_id from gasto where $1::int[] is null or anio = any($1))
-      or f.id in (select fuente_id from ipc_anual)`;
+   where f.id in (select fuente_id from gasto where $1::int[] is null or anio = any($1))`;
+
+const FUENTES_INDICADORES = `
+  select distinct i.indicador::text, ${FUENTE_JSON} as fuente
+    from indicador_anual i
+    join fuente f on f.id = i.fuente_id`;
 
 const ACLARACION =
   "Gasto devengado: lo que el Congreso efectivamente gastó (obligaciones reconocidas), según la ejecución del presupuesto nacional. " +
@@ -71,7 +88,13 @@ function agruparPor(filas: FilaGasto[], nombreDe: (fila: FilaGasto) => string): 
   return [...totales].map(([nombre, devengado]) => ({ nombre, devengado })).sort((a, b) => b.devengado - a.devengado);
 }
 
-function resumirAnio(anio: number, filas: FilaGasto[], factor: number | null, anioActual: number): GastoAnio {
+function resumirAnio(
+  anio: number,
+  filas: FilaGasto[],
+  factor: number | null,
+  referencias: GastoAnio["referencias"],
+  anioActual: number,
+): GastoAnio {
   const congreso = filas.filter((fila) => fila.grupo !== "organismo_externo");
   const deCamara = (camara: "diputados" | "senado") => sumar(congreso.filter((fila) => fila.camara === camara), "devengado");
   return {
@@ -94,6 +117,7 @@ function resumirAnio(anio: number, filas: FilaGasto[], factor: number | null, an
       }))
       .sort((a, b) => b.devengado - a.devengado),
     factorPesosConstantes: factor,
+    referencias,
   };
 }
 
@@ -106,27 +130,41 @@ gastoRouter.get("/resumen", async (req, res) => {
     return;
   }
 
-  const [{ rows: filas }, { rows: ipc }, { rows: fuentes }] = await Promise.all([
+  const [{ rows: filas }, { rows: indicadores }, { rows: fuentesGasto }, { rows: fuentesIndicadores }] = await Promise.all([
     pool.query<FilaGasto>(GASTO_DE_ANIOS, [anios]),
-    pool.query<{ anio: number; indice: number; meses: number }>(IPC),
-    pool.query<{ fuente: Fuente; esIpc: boolean }>(FUENTES, [anios]),
+    pool.query<{ anio: number; indicador: Indicador; valor: number; periodos: number | null }>(INDICADORES),
+    pool.query<{ fuente: Fuente }>(FUENTES_GASTO, [anios]),
+    pool.query<{ indicador: Indicador; fuente: Fuente }>(FUENTES_INDICADORES),
   ]);
 
+  const valor = (anio: number, indicador: Indicador) =>
+    indicadores.find((fila) => fila.anio === anio && fila.indicador === indicador)?.valor ?? null;
   // Base de los pesos constantes: el último año con IPC (si está en curso, el promedio de los meses publicados).
+  const ipc = indicadores.filter((fila) => fila.indicador === "ipc");
   const base = ipc[ipc.length - 1] ?? null;
-  const indiceDe = new Map(ipc.map((fila) => [fila.anio, fila.indice]));
   const anioActual = anioActualArgentina();
   const aniosConDatos = [...new Set(filas.map((fila) => fila.anio))];
 
   res.json({
     aclaracion: ACLARACION,
-    pesosConstantesDe: base && { anio: base.anio, meses: base.meses },
+    pesosConstantesDe: base && { anio: base.anio, meses: base.periodos },
     anios: aniosConDatos.map((anio) => {
-      const indice = indiceDe.get(anio);
-      return resumirAnio(anio, filas.filter((fila) => fila.anio === anio), base && indice ? base.indice / indice : null, anioActual);
+      const indice = valor(anio, "ipc");
+      return resumirAnio(
+        anio,
+        filas.filter((fila) => fila.anio === anio),
+        base && indice ? base.valor / indice : null,
+        { dolar: valor(anio, "dolar_oficial"), pbi: valor(anio, "pbi_nominal"), gastoEstado: valor(anio, "gasto_administracion_nacional") },
+        anioActual,
+      );
     }),
-    // Separadas: los montos en pesos de cada año solo dependen del presupuesto; el IPC entra al ajustar por inflación.
-    fuentes: fuentes.filter((fila) => !fila.esIpc).map((fila) => fila.fuente),
-    fuentesIpc: fuentes.filter((fila) => fila.esIpc).map((fila) => fila.fuente),
+    // Separadas: los montos en pesos de cada año dependen solo del presupuesto; cada indicador suma su fuente al usarlo.
+    fuentes: fuentesGasto.map((fila) => fila.fuente),
+    fuentesIndicadores: Object.fromEntries(
+      Object.entries(CLAVES).map(([indicador, clave]) => [
+        clave,
+        fuentesIndicadores.filter((fila) => fila.indicador === indicador).map((fila) => fila.fuente),
+      ]),
+    ),
   });
 });

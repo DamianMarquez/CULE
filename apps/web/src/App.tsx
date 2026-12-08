@@ -53,7 +53,7 @@ function Tablero() {
         filas={filas}
         gasto={gastoSeleccionado}
         fuentesGasto={gasto?.fuentes ?? []}
-        fuentesIpc={gasto?.fuentesIpc ?? []}
+        fuentesIpc={gasto?.fuentesIndicadores.ipc ?? []}
         pesosConstantesDe={gasto?.pesosConstantesDe ?? null}
       />
       {gasto && <Gasto resumen={gasto} anios={seleccionados} onElegirAnio={elegirAnio} />}
