@@ -94,17 +94,37 @@ const VOTACIONES_POR_DIA = `
    order by 1`;
 
 // "Ausente" es lo que registra el acta: no votó en esa votación nominal.
+// Por sesión: faltó a todas sus votaciones (ausente a la sesión) o solo a algunas (llegó tarde o se fue antes).
 const PRESENTISMO = `
+  with por_sesion as (
+    select vo.legislador_id,
+           count(*) as votaciones,
+           count(*) filter (where vo.voto = 'ausente') as ausencias
+      from voto vo
+      join votacion v on v.id = vo.votacion_id
+     where v.camara = $1
+       and ${ANIO_ARGENTINA} = any($2)
+     group by vo.legislador_id, v.sesion_id
+  )
   select l.nombre,
-         count(*)::int as votaciones,
-         count(*) filter (where vo.voto = 'ausente')::int as ausencias
-    from voto vo
-    join votacion v on v.id = vo.votacion_id
-    join legislador l on l.id = vo.legislador_id
-   where v.camara = $1
-     and ${ANIO_ARGENTINA} = any($2)
+         sum(p.votaciones)::int as votaciones,
+         sum(p.ausencias)::int as ausencias,
+         count(*)::int as sesiones,
+         count(*) filter (where p.ausencias = p.votaciones)::int as "sesionesAusente",
+         count(*) filter (where p.ausencias > 0 and p.ausencias < p.votaciones)::int as "sesionesParcial"
+    from por_sesion p
+    join legislador l on l.id = p.legislador_id
    group by l.id, l.nombre
    order by l.nombre`;
+
+interface PresentismoLegislador {
+  nombre: string;
+  votaciones: number;
+  ausencias: number;
+  sesiones: number;
+  sesionesAusente: number;
+  sesionesParcial: number;
+}
 
 function leerCamara(valor: unknown): Camara | null {
   if (valor === undefined) return "diputados";
@@ -185,7 +205,7 @@ votacionesRouter.get("/presentismo", async (req, res) => {
   const { camara, anios } = filtro;
 
   const [{ rows: legisladores }, fuentes] = await Promise.all([
-    pool.query<{ nombre: string; votaciones: number; ausencias: number }>(PRESENTISMO, [camara, anios]),
+    pool.query<PresentismoLegislador>(PRESENTISMO, [camara, anios]),
     fuentesDeAnios(camara, anios),
   ]);
   res.json({ camara, anios, legisladores, fuentes });

@@ -51,7 +51,15 @@ export interface ActividadPorDia {
 }
 
 export interface PresentismoLegisladores {
-  legisladores: { nombre: string; votaciones: number; ausencias: number }[];
+  legisladores: {
+    nombre: string;
+    votaciones: number;
+    ausencias: number;
+    // Sesiones con votación nominal en las que figuraba; ausente = faltó a todas sus votaciones; parcial = solo a algunas.
+    sesiones: number;
+    sesionesAusente: number;
+    sesionesParcial: number;
+  }[];
   fuentes: Fuente[];
 }
 
