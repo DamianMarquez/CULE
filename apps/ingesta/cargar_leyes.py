@@ -3,7 +3,8 @@
 Fuente (oficial): InfoLEG, Ministerio de Justicia.
   - Lista de leyes: "Base Infoleg de Normativa Nacional" en datos.jus.gob.ar (CSV dentro de un ZIP, se actualiza seguido).
     Trae número, fechas de sanción y de Boletín Oficial, título y el id de cada norma.
-  - Artículos: texto original de cada ley en argentina.gob.ar/normativa (el mismo InfoLEG, con el mismo id).
+  - Artículos: texto original de cada ley en servicios.infoleg.gob.ar (el link que trae la misma base) y, si esa página
+    no está, en argentina.gob.ar/normativa (el mismo InfoLEG con el mismo id, que a veces responde error 500).
 
 Criterio de conteo: artículos del texto sancionado, sin el último de forma ("Comuníquese al Poder Ejecutivo")
 ni los anexos (tratados, códigos o planillas que la ley aprueba). La ley se numera 1, 2, 3...; el número del artículo
@@ -64,13 +65,10 @@ class Ley:
     fecha_boletin: date | None
     titulo: str
     resumen: str | None
-    url_infoleg: str | None  # texto original en servicios.infoleg.gob.ar, por si argentina.gob.ar falla
+    url_infoleg: str | None  # texto original en servicios.infoleg.gob.ar
     articulos: int | None = None
     termina_en_comuniquese: bool | None = None
-
-    @property
-    def url_texto(self) -> str:
-        return URL_TEXTO.format(id=self.infoleg_id)
+    url_texto: str = ""  # página de la que salió el conteo, para que cualquiera lo revise
 
 
 class TextoDeNorma(HTMLParser):
@@ -166,7 +164,7 @@ def bajar_leyes(desde: int) -> list[Ley]:
     return sorted(leyes, key=lambda ley: ley.numero)
 
 
-def bajar(url: str, cache: Path) -> str | None:
+def bajar(url: str, cache: Path, codificacion: str) -> str | None:
     """HTML de la página (desde la cache si ya se bajó), o None si el sitio respondió con error."""
     if cache.exists():
         return cache.read_text(encoding="utf-8")
@@ -181,24 +179,28 @@ def bajar(url: str, cache: Path) -> str | None:
             break
     if respuesta is None or not respuesta.ok:
         return None
+    # InfoLEG no declara la codificación: es windows-1252 (con "—" como separador de artículos).
+    html = respuesta.content.decode(codificacion, errors="replace")
     cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text(respuesta.text, encoding="utf-8")
-    return respuesta.text
-
-
-def texto_de(ley: Ley) -> str:
-    """Texto original de la ley: argentina.gob.ar y, si falla (a veces da error 500), la página vieja de InfoLEG."""
-    html = bajar(ley.url_texto, CACHE / f"{ley.infoleg_id}.html")
-    texto = extraer_texto(html, pagina_entera=False) if html else ""
-    if not texto and ley.url_infoleg:
-        html = bajar(ley.url_infoleg, CACHE / f"{ley.infoleg_id}-infoleg.html")
-        texto = extraer_texto(html, pagina_entera=True) if html else ""
-    return texto
+    cache.write_text(html, encoding="utf-8")
+    return html
 
 
 def contar(leyes: list[Ley]) -> None:
+    """Cuenta en servicios.infoleg.gob.ar y, si no hay texto ahí, en argentina.gob.ar."""
     for i, ley in enumerate(leyes, 1):
-        ley.articulos, ley.termina_en_comuniquese = contar_articulos(texto_de(ley))
+        paginas = [
+            (ley.url_infoleg, CACHE / f"{ley.infoleg_id}-infoleg.html", "cp1252", True),
+            (URL_TEXTO.format(id=ley.infoleg_id), CACHE / f"{ley.infoleg_id}.html", "utf-8", False),
+        ]
+        for url, cache, codificacion, pagina_entera in paginas:
+            html = bajar(url, cache, codificacion) if url else None
+            articulos, termina = contar_articulos(extraer_texto(html, pagina_entera)) if html else (None, None)
+            if articulos is not None:
+                ley.articulos, ley.termina_en_comuniquese, ley.url_texto = articulos, termina, url
+                break
+        else:
+            ley.url_texto = ley.url_infoleg or URL_TEXTO.format(id=ley.infoleg_id)
         if i % 50 == 0:
             print(f"{i}/{len(leyes)} textos leídos")
 

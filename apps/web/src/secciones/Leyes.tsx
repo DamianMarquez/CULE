@@ -20,10 +20,8 @@ interface FilaCosto extends ResumenLeyesAnio {
   sesionesDiputados: number;
 }
 
-type ClaveCosto = "porLey" | "porArticulo" | "porSesion";
-
 // Se muestran siempre los tres juntos: cada división sola cuenta una historia parcial.
-const COSTOS: { clave: ClaveCosto; nombre: string; detalle: string; calcular: (fila: FilaCosto) => number | null }[] = [
+const COSTOS: { clave: string; nombre: string; detalle: string; calcular: (fila: FilaCosto) => number | null }[] = [
   {
     clave: "porLey",
     nombre: "Costo por ley",
@@ -93,12 +91,12 @@ export function Leyes(props: Props) {
   const aniosSinLeyes = anios.filter((anio) => !filas.some((fila) => fila.anio === anio));
   const sinPublicar = filas.flatMap((fila) => fila.sinPublicar);
   const sinConteo = filas.reduce((total, fila) => total + fila.sinConteo, 0);
-  const conCosto = filas.filter((fila) => fila.gastoCongreso !== null);
-  const filasCosto = conCosto.map((fila) => ({
-    anio: fila.anio,
-    enCurso: fila.enCurso,
-    ...Object.fromEntries(COSTOS.map((costo) => [costo.clave, costo.calcular(fila) ?? 0])),
-  })) as ({ anio: number; enCurso: boolean } & Record<ClaveCosto, number>)[];
+  // Cada gráfico de costo muestra solo los años en los que se puede calcular (con gasto y con divisor).
+  const filasDe = (costo: (typeof COSTOS)[number]) =>
+    filas.flatMap((fila) => {
+      const valor = costo.calcular(fila);
+      return valor === null ? [] : [{ anio: fila.anio, enCurso: fila.enCurso, valor }];
+    });
 
   return (
     <Seccion
@@ -132,8 +130,8 @@ export function Leyes(props: Props) {
             <GraficoPorAnio
               key={costo.clave}
               titulo={`${costo.nombre} (pesos de ${pesosConstantesDe?.anio ?? "hoy"})`}
-              filas={filasCosto}
-              series={[{ clave: costo.clave, nombre: costo.nombre, color: "var(--serie-2)" }]}
+              filas={filasDe(costo)}
+              series={[{ clave: "valor", nombre: costo.nombre, color: "var(--serie-2)" }]}
               formato={formatearPesos}
               formatoEje={formatearMontoCorto}
               onElegirAnio={onElegirAnio}
