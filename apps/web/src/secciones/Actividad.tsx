@@ -1,0 +1,44 @@
+import { usePedido, type ActividadPorDia } from "../api";
+import { NIVELES, CalendarioActividad } from "../componentes/CalendarioActividad";
+import { Seccion } from "../componentes/Seccion";
+
+interface Props {
+  anios: number[];
+}
+
+// Cada año como un almanaque: qué días hubo votaciones nominales y cuántas.
+export function Actividad({ anios }: Props) {
+  const pedido = usePedido<ActividadPorDia>(`/api/votaciones/actividad?anios=${anios.join(",")}`);
+  const datos = pedido.estado === "listo" ? pedido.datos : null;
+
+  const porAnio = new Map(anios.map((anio) => [anio, new Map<string, number>()]));
+  for (const dia of datos?.dias ?? []) {
+    porAnio.get(Number(dia.fecha.slice(0, 4)))?.set(dia.fecha, dia.votaciones);
+  }
+
+  return (
+    <Seccion
+      id="actividad"
+      titulo="Qué días se votó"
+      bajada="Cada cuadradito es un día. Cuanto más oscuro, más votaciones nominales hubo ese día en Diputados. Pasá el mouse para ver la fecha. El trabajo en comisiones no aparece acá."
+      fuentes={datos?.fuentes}
+    >
+      {pedido.estado === "cargando" && <p className="aviso">Cargando el calendario…</p>}
+      {pedido.estado === "error" && <p className="aviso aviso--error">No pudimos traer el calendario. Probá de nuevo en un rato.</p>}
+      {datos && (
+        <>
+          <ul className="leyenda" aria-label="Votaciones por día">
+            {NIVELES.map((nivel, i) => (
+              <li key={nivel.nombre}><span className={`leyenda__marca calendario__dia--${i}`} />{nivel.nombre}</li>
+            ))}
+          </ul>
+          <div className="calendarios">
+            {[...anios].reverse().map((anio) => (
+              <CalendarioActividad key={anio} anio={anio} porDia={porAnio.get(anio)!} />
+            ))}
+          </div>
+        </>
+      )}
+    </Seccion>
+  );
+}

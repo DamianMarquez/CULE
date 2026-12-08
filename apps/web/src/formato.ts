@@ -8,6 +8,9 @@ export const formatearNumero = (valor: number) => numero.format(valor);
 export const formatearPorcentaje = (parte: number, total: number) => porcentaje.format(total === 0 ? 0 : parte / total);
 export const formatearFecha = (iso: string) => fecha.format(new Date(iso));
 
+// Para buscar sin importar tildes ni mayúsculas.
+export const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
 export function anioActualArgentina(): number {
   return Number(new Intl.DateTimeFormat("en", { year: "numeric", timeZone: ZONA_ARGENTINA }).format(new Date()));
 }

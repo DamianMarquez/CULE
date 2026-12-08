@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { usePedido, type Votacion, type VotacionesDelAnio } from "../api";
 import { Seccion } from "../componentes/Seccion";
-import { formatearFecha, formatearNumero } from "../formato";
+import { formatearFecha, formatearNumero, normalizar } from "../formato";
 
 interface Props {
   anios: number[];
@@ -12,18 +12,20 @@ const RESULTADOS: Record<NonNullable<Votacion["resultado"]>, string> = {
   negativo: "✗ Negativo",
 };
 
-const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-
 // Capa para periodistas: cada votación del año, con su fuente y búsqueda por título.
 export function DetalleVotaciones({ anios }: Props) {
   const [anioElegido, setAnioElegido] = useState<number | null>(null);
   const [busqueda, setBusqueda] = useState("");
+  const [resultado, setResultado] = useState<keyof typeof RESULTADOS | "todos">("todos");
   const anio = anioElegido !== null && anios.includes(anioElegido) ? anioElegido : anios[anios.length - 1];
   const pedido = usePedido<VotacionesDelAnio>(`/api/votaciones?anio=${anio}`);
 
   const votaciones = pedido.estado === "listo" ? pedido.datos.votaciones : [];
   const filtro = normalizar(busqueda.trim());
-  const visibles = filtro ? votaciones.filter((votacion) => normalizar(votacion.titulo).includes(filtro)) : votaciones;
+  const visibles = votaciones.filter(
+    (votacion) =>
+      (resultado === "todos" || votacion.resultado === resultado) && (!filtro || normalizar(votacion.titulo).includes(filtro)),
+  );
 
   return (
     <Seccion
@@ -43,6 +45,15 @@ export function DetalleVotaciones({ anios }: Props) {
             </select>
           </label>
         )}
+        <label>
+          Resultado{" "}
+          <select value={resultado} onChange={(evento) => setResultado(evento.target.value as typeof resultado)}>
+            <option value="todos">Todos</option>
+            {Object.entries(RESULTADOS).map(([valor, nombre]) => (
+              <option key={valor} value={valor}>{nombre}</option>
+            ))}
+          </select>
+        </label>
         <label className="filtros__busqueda">
           Buscar en el título{" "}
           <input type="search" value={busqueda} onChange={(evento) => setBusqueda(evento.target.value)} placeholder="ej. presupuesto" />

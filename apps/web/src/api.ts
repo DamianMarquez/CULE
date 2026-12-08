@@ -45,6 +45,16 @@ export interface VotacionesDelAnio {
   votaciones: Votacion[];
 }
 
+export interface ActividadPorDia {
+  dias: { fecha: string; votaciones: number }[];
+  fuentes: Fuente[];
+}
+
+export interface PresentismoLegisladores {
+  legisladores: { nombre: string; votaciones: number; ausencias: number }[];
+  fuentes: Fuente[];
+}
+
 export type Pedido<T> = { estado: "cargando" } | { estado: "error" } | { estado: "listo"; datos: T };
 
 // Pide una ruta del BFF y vuelve a pedir cuando cambia. Descarta respuestas viejas si la ruta cambió en el medio.

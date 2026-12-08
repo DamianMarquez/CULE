@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { pool } from "./db.js";
 
 const CAMARAS = ["diputados", "senado"] as const;
@@ -91,6 +91,36 @@ const VOTACIONES_DEL_ANIO = `
      and ${ANIO_ARGENTINA} = $2
    order by v.fecha_hora desc, v.numero desc`;
 
+// Fuentes de las votaciones de los años pedidos, para mostrarlas debajo de cada gráfico.
+const FUENTES_DE_ANIOS = `
+  select distinct ${FUENTE_JSON} as fuente
+    from votacion v
+    join fuente f on f.id = v.fuente_id
+   where v.camara = $1
+     and ${ANIO_ARGENTINA} = any($2)`;
+
+const VOTACIONES_POR_DIA = `
+  select to_char(v.fecha_hora at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as fecha,
+         count(*)::int as votaciones
+    from votacion v
+   where v.camara = $1
+     and ${ANIO_ARGENTINA} = any($2)
+   group by 1
+   order by 1`;
+
+// "Ausente" es lo que registra el acta: no votó en esa votación nominal.
+const PRESENTISMO = `
+  select l.nombre,
+         count(*)::int as votaciones,
+         count(*) filter (where vo.voto = 'ausente')::int as ausencias
+    from voto vo
+    join votacion v on v.id = vo.votacion_id
+    join legislador l on l.id = vo.legislador_id
+   where v.camara = $1
+     and ${ANIO_ARGENTINA} = any($2)
+   group by l.id, l.nombre
+   order by l.nombre`;
+
 function leerCamara(valor: unknown): Camara | null {
   if (valor === undefined) return "diputados";
   return CAMARAS.find((camara) => camara === valor) ?? null;
@@ -106,6 +136,22 @@ function leerAnios(valor: unknown): number[] | null | undefined {
 function anioActualArgentina(): number {
   const anio = new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
   return Number(anio);
+}
+
+// Para las rutas que exigen años: responde 400 y devuelve null si faltan o son inválidos.
+function leerCamaraYAnios(req: Request, res: Response): { camara: Camara; anios: number[] } | null {
+  const camara = leerCamara(req.query.camara);
+  const anios = leerAnios(req.query.anios);
+  if (!camara || !anios) {
+    res.status(400).json({ error: "Parámetros inválidos. Uso: ?camara=diputados|senado&anios=2024,2025" });
+    return null;
+  }
+  return { camara, anios };
+}
+
+async function fuentesDeAnios(camara: Camara, anios: number[]): Promise<Fuente[]> {
+  const { rows } = await pool.query<{ fuente: Fuente }>(FUENTES_DE_ANIOS, [camara, anios]);
+  return rows.map((fila) => fila.fuente);
 }
 
 const ACLARACION = "Cuenta solo votaciones nominales (con registro de cómo votó cada legislador). El Congreso también hace control, debate y otras tareas.";
@@ -144,4 +190,30 @@ votacionesRouter.get("/resumen", async (req, res) => {
     aclaracion: ACLARACION,
     anios: resumen,
   });
+});
+
+// Calendario de actividad: cuántas votaciones hubo cada día de los años pedidos.
+votacionesRouter.get("/actividad", async (req, res) => {
+  const filtro = leerCamaraYAnios(req, res);
+  if (!filtro) return;
+  const { camara, anios } = filtro;
+
+  const [{ rows: dias }, fuentes] = await Promise.all([
+    pool.query<{ fecha: string; votaciones: number }>(VOTACIONES_POR_DIA, [camara, anios]),
+    fuentesDeAnios(camara, anios),
+  ]);
+  res.json({ camara, anios, dias, fuentes });
+});
+
+// Ausencias por legislador en las votaciones nominales de los años pedidos.
+votacionesRouter.get("/presentismo", async (req, res) => {
+  const filtro = leerCamaraYAnios(req, res);
+  if (!filtro) return;
+  const { camara, anios } = filtro;
+
+  const [{ rows: legisladores }, fuentes] = await Promise.all([
+    pool.query<{ nombre: string; votaciones: number; ausencias: number }>(PRESENTISMO, [camara, anios]),
+    fuentesDeAnios(camara, anios),
+  ]);
+  res.json({ camara, anios, legisladores, fuentes });
 });

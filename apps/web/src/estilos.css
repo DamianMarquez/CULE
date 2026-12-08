@@ -151,3 +151,22 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 .tabla__extra { display: block; color: var(--texto-secundario); }
 
 .pie { padding-block: 24px 48px; border-top: 1px solid var(--grilla); font-size: 0.8125rem; color: var(--texto-secundario); }
+
+/* Calendario de actividad: escala secuencial de un solo tono */
+.calendarios { display: flex; flex-direction: column; gap: 16px; max-height: 640px; overflow-y: auto; margin-top: 12px; }
+.calendario { margin: 0; }
+.calendario__encabezado { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 4px; }
+.calendario__encabezado h3 { font-size: 1rem; }
+.calendario__encabezado .nota { margin: 0; }
+.calendario__lienzo { overflow-x: auto; }
+.calendario__lienzo svg { display: block; width: 100%; min-width: 640px; height: auto; }
+.calendario__texto { font-size: 9px; fill: var(--texto-secundario); }
+.calendario__dia { stroke: var(--superficie); stroke-width: 1; }
+.calendario__dia:hover { stroke: var(--texto); }
+.calendario__dia--vacio { fill: var(--fondo); }
+.calendario__dia--0 { fill: color-mix(in oklab, var(--serie-1) 30%, var(--superficie)); background: color-mix(in oklab, var(--serie-1) 30%, var(--superficie)); }
+.calendario__dia--1 { fill: color-mix(in oklab, var(--serie-1) 55%, var(--superficie)); background: color-mix(in oklab, var(--serie-1) 55%, var(--superficie)); }
+.calendario__dia--2 { fill: color-mix(in oklab, var(--serie-1) 80%, var(--superficie)); background: color-mix(in oklab, var(--serie-1) 80%, var(--superficie)); }
+.calendario__dia--3 { fill: color-mix(in oklab, var(--serie-1) 80%, var(--texto)); background: color-mix(in oklab, var(--serie-1) 80%, var(--texto)); }
+
+.seccion .grafico { margin-top: 20px; }

@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { usePedido, type ResumenVotaciones } from "./api";
 import { SelectorAnios } from "./componentes/SelectorAnios";
 import { anioActualArgentina } from "./formato";
-import { rutaDe, usePantalla, type Pantalla } from "./navegacion";
+import { cambiarAniosDelLink, rutaDe, useAniosDelLink, usePantalla, type Pantalla } from "./navegacion";
+import { Actividad } from "./secciones/Actividad";
 import { AvisoLegal } from "./secciones/AvisoLegal";
 import { DetalleVotaciones } from "./secciones/DetalleVotaciones";
 import { Portada } from "./secciones/Portada";
+import { Presentismo } from "./secciones/Presentismo";
 import { Proximamente } from "./secciones/Proximamente";
 import { Votaciones } from "./secciones/Votaciones";
 
@@ -24,7 +26,9 @@ function aniosDisponibles(resumen: ResumenVotaciones | null): number[] {
 }
 
 function Tablero() {
-  const [seleccionados, setSeleccionados] = useState([ANIO_ACTUAL]);
+  // Los años viven en el link; sin años válidos, el año en curso.
+  const delLink = useAniosDelLink().filter((anio) => anio <= ANIO_ACTUAL);
+  const seleccionados = delLink.length > 0 ? delLink : [ANIO_ACTUAL];
   const resumen = usePedido<ResumenVotaciones>("/api/votaciones/resumen");
   const datos = resumen.estado === "listo" ? resumen.datos : null;
 
@@ -34,13 +38,21 @@ function Tablero() {
   return (
     <>
       <div className="filtro-anios">
-        <SelectorAnios disponibles={aniosDisponibles(datos)} seleccionados={seleccionados} anioActual={ANIO_ACTUAL} onCambio={setSeleccionados} />
+        <SelectorAnios disponibles={aniosDisponibles(datos)} seleccionados={seleccionados} anioActual={ANIO_ACTUAL} onCambio={cambiarAniosDelLink} />
       </div>
       {resumen.estado === "error" && <p className="aviso aviso--error">No pudimos traer los datos. Probá de nuevo en un rato.</p>}
       <Portada anios={seleccionados} filas={filas} />
       {datos && (
-        <Votaciones filas={filas} aniosSinDatos={aniosSinDatos} aclaracion={datos.aclaracion} variosAnios={seleccionados.length > 1} />
+        <Votaciones
+          filas={filas}
+          aniosSinDatos={aniosSinDatos}
+          aclaracion={datos.aclaracion}
+          variosAnios={seleccionados.length > 1}
+          onElegirAnio={(anio) => cambiarAniosDelLink([anio])}
+        />
       )}
+      <Actividad anios={seleccionados} />
+      <Presentismo anios={seleccionados} />
       <DetalleVotaciones anios={seleccionados} />
     </>
   );

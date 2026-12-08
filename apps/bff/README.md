@@ -10,6 +10,8 @@ Cada conexión a la base queda en modo solo lectura: el BFF no puede escribir au
 | `GET /api/salud` | `{"estado":"ok"}` si conecta a la base. |
 | `GET /api/votaciones/resumen` | Por año: votaciones nominales, sesiones con votación, afirmativas, negativas, si es el año en curso y las fuentes de esos datos. |
 | `GET /api/votaciones?anio=2025` | Capa de detalle: cada votación nominal del año (acta, fecha, título, resultado, conteos, período y reunión) con su fuente y `urlActaOficial`, el PDF del acta en votaciones.hcdn.gob.ar. Acepta `camara` igual que el resumen. |
+| `GET /api/votaciones/actividad?anios=2024,2025` | Calendario: cantidad de votaciones nominales por día (fecha en hora argentina) y las fuentes. `anios` es obligatorio. |
+| `GET /api/votaciones/presentismo?anios=2024,2025` | Por legislador: votaciones en las que figura y cuántas tiene como ausente, con las fuentes. `anios` es obligatorio. |
 
 Parámetros de `/api/votaciones/resumen` (opcionales):
 
