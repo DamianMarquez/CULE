@@ -3,15 +3,19 @@
 Fuentes (oficiales):
   - Presupuesto Abierto, Ministerio de Economía: crédito vigente, devengado y pagado. https://www.presupuestoabierto.gob.ar/sici/
     El token es gratuito: https://www.presupuestoabierto.gob.ar/sici/api-pac
-  - INDEC, IPC nivel general nacional (base dic 2016 = 100), por la API de series de tiempo de datos.gob.ar.
+  - INDEC, IPC nivel general nacional (base dic 2016 = 100): primero el CSV que publica INDEC y,
+    si no responde, la API de series de tiempo de datos.gob.ar. Si fallan las dos, el gasto se guarda igual.
 
 Uso:
   export PRESUPUESTO_ABIERTO_TOKEN=...
   python apps/ingesta/cargar_gasto_congreso.py --anios 2024 2025 2026 --sin-guardar   # solo muestra, no toca la base
   python apps/ingesta/cargar_gasto_congreso.py --anios 2017 2018 ... 2026             # carga (requiere DATABASE_URL)
+  python apps/ingesta/cargar_gasto_congreso.py --solo-ipc                             # reintenta solo el IPC
 """
 
 import argparse
+import csv
+import io
 import os
 from collections import defaultdict
 from dataclasses import dataclass
@@ -21,7 +25,8 @@ import psycopg
 import requests
 
 URL_CREDITO = "https://www.presupuestoabierto.gob.ar/api/v1/credito"
-URL_IPC = "https://apis.datos.gob.ar/series/api/series/"
+URL_IPC_INDEC = "https://www.indec.gob.ar/ftp/cuadros/economia/serie_ipc_divisiones.csv"
+URL_IPC_SERIES = "https://apis.datos.gob.ar/series/api/series/"
 SERIE_IPC = "148.3_INIVELNAL_DICI_M_26"
 JURISDICCION_PODER_LEGISLATIVO = "1"
 # Presupuesto Abierto publica los montos en millones de pesos.
@@ -45,7 +50,14 @@ FUENTE_PRESUPUESTO = (
     "https://www.presupuestoabierto.gob.ar/sici/",
     True,
 )
-FUENTE_IPC = (
+FUENTE_IPC_INDEC = (
+    "indec_ipc_nacional_csv",
+    "INDEC · IPC nivel general nacional",
+    "INDEC",
+    URL_IPC_INDEC,
+    True,
+)
+FUENTE_IPC_SERIES = (
     "indec_ipc_nacional",
     "INDEC · IPC nivel general nacional (series de tiempo de datos.gob.ar)",
     "INDEC",
@@ -95,15 +107,43 @@ def consultar_gasto(anio: int, token: str) -> list[Gasto]:
     return list(gastos.values())
 
 
-def consultar_ipc_anual() -> dict[int, tuple[float, int]]:
-    """Promedio anual del IPC mensual y cuántos meses lo forman."""
-    respuesta = requests.get(URL_IPC, params={"ids": SERIE_IPC, "limit": 1000, "format": "json"}, timeout=60, headers=USER_AGENT)
-    respuesta.raise_for_status()
+def promediar_por_anio(mensual: list[tuple[int, float]]) -> dict[int, tuple[float, int]]:
+    """De (año, índice del mes) al promedio anual y cuántos meses lo forman."""
     por_anio = defaultdict(list)
-    for fecha, valor in respuesta.json()["data"]:
-        if valor is not None:
-            por_anio[int(fecha[:4])].append(float(valor))
+    for anio, valor in mensual:
+        por_anio[anio].append(valor)
     return {anio: (sum(valores) / len(valores), len(valores)) for anio, valores in por_anio.items()}
+
+
+def ipc_desde_indec() -> list[tuple[int, float]]:
+    """CSV de INDEC: separado por ';', coma decimal. Nivel general = código 0, región Nacional, Periodo AAAAMM."""
+    respuesta = requests.get(URL_IPC_INDEC, timeout=60, headers=USER_AGENT)
+    respuesta.raise_for_status()
+    filas = csv.DictReader(io.StringIO(respuesta.content.decode("latin-1")), delimiter=";")
+    mensual = [
+        (int(fila["Periodo"][:4]), float(fila["Indice_IPC"].replace(",", ".")))
+        for fila in filas
+        if fila.get("Codigo") == "0" and fila.get("Region") == "Nacional" and fila.get("Indice_IPC") not in (None, "", "NA")
+    ]
+    if not mensual:
+        raise ValueError(f"no encontré el nivel general nacional; columnas: {filas.fieldnames}")
+    return mensual
+
+
+def ipc_desde_series() -> list[tuple[int, float]]:
+    respuesta = requests.get(URL_IPC_SERIES, params={"ids": SERIE_IPC, "limit": 1000, "format": "json"}, timeout=60, headers=USER_AGENT)
+    respuesta.raise_for_status()
+    return [(int(fecha[:4]), float(valor)) for fecha, valor in respuesta.json()["data"] if valor is not None]
+
+
+def consultar_ipc_anual() -> tuple[tuple, dict[int, tuple[float, int]]] | None:
+    """Prueba las fuentes del IPC en orden y devuelve la primera que responde, con su fuente."""
+    for fuente, consultar in ((FUENTE_IPC_INDEC, ipc_desde_indec), (FUENTE_IPC_SERIES, ipc_desde_series)):
+        try:
+            return fuente, promediar_por_anio(consultar())
+        except (requests.RequestException, ValueError, KeyError) as error:
+            print(f"IPC: falló {fuente[3]} ({error})")
+    return None
 
 
 def formatear_millones(pesos: float) -> str:
@@ -132,10 +172,9 @@ def guardar_fuente(cur: psycopg.Cursor, fuente: tuple) -> int:
     ).fetchone()[0]
 
 
-def guardar(conexion: psycopg.Connection, gastos_por_anio: dict[int, list[Gasto]], ipc: dict[int, tuple[float, int]]) -> None:
+def guardar_gasto(conexion: psycopg.Connection, gastos_por_anio: dict[int, list[Gasto]]) -> None:
     with conexion.cursor() as cur:
         fuente_gasto = guardar_fuente(cur, FUENTE_PRESUPUESTO)
-        fuente_ipc = guardar_fuente(cur, FUENTE_IPC)
 
         servicios = {g.servicio_id: g.servicio for gastos in gastos_por_anio.values() for g in gastos}
         cur.executemany(
@@ -158,6 +197,15 @@ def guardar(conexion: psycopg.Connection, gastos_por_anio: dict[int, list[Gasto]
             )
             print(f"{anio}: {len(gastos)} filas de gasto")
 
+
+def guardar_ipc(conexion: psycopg.Connection) -> None:
+    resultado = consultar_ipc_anual()
+    if resultado is None:
+        print("IPC: no se pudo traer de ninguna fuente. El tablero muestra pesos sin ajustar. Reintentá con --solo-ipc.")
+        return
+    fuente, ipc = resultado
+    with conexion.cursor() as cur:
+        fuente_ipc = guardar_fuente(cur, fuente)
         cur.executemany(
             """
             insert into ipc_anual (anio, indice, meses, fuente_id) values (%s, %s, %s, %s)
@@ -165,14 +213,20 @@ def guardar(conexion: psycopg.Connection, gastos_por_anio: dict[int, list[Gasto]
             """,
             [(anio, indice, meses, fuente_ipc) for anio, (indice, meses) in ipc.items()],
         )
-        print(f"IPC: {len(ipc)} años ({min(ipc)}-{max(ipc)})")
+    print(f"IPC: {len(ipc)} años ({min(ipc)}-{max(ipc)}) desde {fuente[3]}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--anios", type=int, nargs="+", default=[date.today().year])
     parser.add_argument("--sin-guardar", action="store_true", help="solo mostrar el resumen, sin tocar la base")
+    parser.add_argument("--solo-ipc", action="store_true", help="cargar solo el IPC, sin consultar el gasto")
     args = parser.parse_args()
+
+    if args.solo_ipc:
+        with psycopg.connect(os.environ["DATABASE_URL"]) as conexion:
+            guardar_ipc(conexion)
+        return
 
     token = os.environ.get("PRESUPUESTO_ABIERTO_TOKEN")
     if not token:
@@ -184,9 +238,10 @@ def main() -> None:
     if args.sin_guardar:
         return
 
-    ipc = consultar_ipc_anual()
     with psycopg.connect(os.environ["DATABASE_URL"]) as conexion:
-        guardar(conexion, gastos_por_anio, ipc)
+        guardar_gasto(conexion, gastos_por_anio)
+        conexion.commit()
+        guardar_ipc(conexion)
 
 
 if __name__ == "__main__":
