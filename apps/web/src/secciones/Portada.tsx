@@ -9,14 +9,18 @@ interface Props {
   filas: ResumenAnio[];
   gasto: GastoAnio[];
   fuentesGasto: Fuente[];
+  fuentesIpc: Fuente[];
+  pesosConstantesDe: { anio: number } | null;
 }
 
 const sumar = (filas: ResumenAnio[], clave: "votaciones" | "sesiones") => filas.reduce((total, fila) => total + fila[clave], 0);
 
 // Lo primero que ve el ciudadano: pocos números grandes para los años elegidos.
-export function Portada({ anios, filas, gasto, fuentesGasto }: Props) {
-  // Con varios años no se suman pesos de años distintos: se muestra el último elegido y la evolución va abajo.
+export function Portada({ anios, filas, gasto, fuentesGasto, fuentesIpc, pesosConstantesDe }: Props) {
+  // Pesos de años distintos solo se suman ajustados por inflación. Sin IPC para algún año, se muestra el último elegido.
   const ultimoGasto = gasto[gasto.length - 1];
+  const sumable = gasto.length > 1 && pesosConstantesDe !== null && gasto.every((fila) => fila.factorPesosConstantes !== null);
+  const totalAjustado = gasto.reduce((total, fila) => total + fila.congreso.devengado * (fila.factorPesosConstantes ?? 0), 0);
   const enCurso = filas.some((fila) => fila.enCurso);
   const periodo = `${describirAnios(anios)}${enCurso ? " (año en curso)" : ""}`;
 
@@ -27,7 +31,15 @@ export function Portada({ anios, filas, gasto, fuentesGasto }: Props) {
         {periodo}. Datos públicos, cada uno con su fuente a la vista.
       </p>
       <div className="numeros">
-        {ultimoGasto && (
+        {sumable && (
+          <NumeroGrande
+            etiqueta={`Gasto del Congreso ${describirAnios(gasto.map((fila) => fila.anio))}`}
+            valor={totalAjustado}
+            formato={formatearPesos}
+            detalle={`Suma de los años ajustada por inflación, en pesos de ${pesosConstantesDe.anio}. M = millones de pesos`}
+          />
+        )}
+        {ultimoGasto && !sumable && (
           <NumeroGrande
             etiqueta={`Gasto del Congreso en ${ultimoGasto.anio}`}
             valor={ultimoGasto.congreso.devengado}
@@ -38,7 +50,7 @@ export function Portada({ anios, filas, gasto, fuentesGasto }: Props) {
         <NumeroGrande etiqueta="Votaciones nominales" valor={sumar(filas, "votaciones")} detalle="En Diputados, con registro de cómo votó cada uno" />
         <NumeroGrande etiqueta="Sesiones con votación" valor={sumar(filas, "sesiones")} detalle="Reuniones de Diputados en las que se votó" />
       </div>
-      <Fuentes fuentes={[...fuentesGasto, ...filas.flatMap((fila) => fila.fuentes)]} />
+      <Fuentes fuentes={[...fuentesGasto, ...(sumable ? fuentesIpc : []), ...filas.flatMap((fila) => fila.fuentes)]} />
       <p className="nota">
         Leyes sancionadas y costo por ley todavía no tienen datos cargados:{" "}
         <a href={rutaDe("proximamente")}>ver lo que viene</a>.
