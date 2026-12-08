@@ -9,6 +9,7 @@ interface Props {
   aniosSinDatos: number[];
   aclaracion: string;
   variosAnios: boolean;
+  onElegirAnio: (anio: number) => void;
 }
 
 function DesgloseAnio({ fila }: { fila: ResumenAnio }) {
@@ -36,7 +37,7 @@ function DesgloseAnio({ fila }: { fila: ResumenAnio }) {
   );
 }
 
-export function Votaciones({ filas, aniosSinDatos, aclaracion, variosAnios }: Props) {
+export function Votaciones({ filas, aniosSinDatos, aclaracion, variosAnios, onElegirAnio }: Props) {
   return (
     <Seccion
       id="votaciones"
@@ -53,6 +54,7 @@ export function Votaciones({ filas, aniosSinDatos, aclaracion, variosAnios }: Pr
             titulo="Votaciones nominales por año"
             filas={filas}
             series={[{ clave: "votaciones", nombre: "Votaciones", color: "var(--serie-1)" }]}
+            onElegirAnio={onElegirAnio}
           />
           <GraficoPorAnio
             titulo="Resultado de las votaciones por año"
@@ -61,6 +63,7 @@ export function Votaciones({ filas, aniosSinDatos, aclaracion, variosAnios }: Pr
               { clave: "afirmativas", nombre: "Afirmativo", color: "var(--serie-1)" },
               { clave: "negativas", nombre: "Negativo", color: "var(--serie-2)" },
             ]}
+            onElegirAnio={onElegirAnio}
           />
         </div>
       ) : (

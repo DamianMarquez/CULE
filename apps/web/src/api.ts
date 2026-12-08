@@ -45,6 +45,37 @@ export interface VotacionesDelAnio {
   votaciones: Votacion[];
 }
 
+export interface ActividadPorDia {
+  dias: { fecha: string; votaciones: number }[];
+  fuentes: Fuente[];
+}
+
+export interface PresentismoLegisladores {
+  legisladores: { nombre: string; votaciones: number; ausencias: number }[];
+  fuentes: Fuente[];
+}
+
+export type GrupoGasto = "camara" | "servicio_comun" | "organismo_externo";
+
+export interface GastoAnio {
+  anio: number;
+  enCurso: boolean;
+  congreso: { vigente: number; devengado: number };
+  porCamara: { diputados: number; senado: number; serviciosComunes: number };
+  organismosExternos: number;
+  porInciso: { nombre: string; devengado: number }[];
+  porServicio: { nombre: string; grupo: GrupoGasto; devengado: number }[];
+  factorPesosConstantes: number | null;
+}
+
+export interface ResumenGasto {
+  aclaracion: string;
+  pesosConstantesDe: { anio: number; meses: number } | null;
+  anios: GastoAnio[];
+  fuentes: Fuente[];
+  fuentesIpc: Fuente[];
+}
+
 export type Pedido<T> = { estado: "cargando" } | { estado: "error" } | { estado: "listo"; datos: T };
 
 // Pide una ruta del BFF y vuelve a pedir cuando cambia. Descarta respuestas viejas si la ruta cambió en el medio.
