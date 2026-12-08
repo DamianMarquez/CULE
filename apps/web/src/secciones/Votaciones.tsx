@@ -41,7 +41,7 @@ export function Votaciones({ filas, aniosSinDatos, aclaracion, variosAnios }: Pr
     <Seccion
       id="votaciones"
       titulo={variosAnios ? "Votaciones a lo largo del tiempo" : "Cómo se votó en el año"}
-      bajada={`${aclaracion} Por ahora solo Diputados; el Senado se suma cuando carguemos sus datos.`}
+      bajada={`${aclaracion} Por ahora solo Diputados; el Senado se suma cuando carguemos sus datos. En el detalle, cada votación tiene el link a su acta oficial.`}
       fuentes={filas.flatMap((fila) => fila.fuentes)}
     >
       {aniosSinDatos.length > 0 && (

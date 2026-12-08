@@ -2,6 +2,7 @@ import type { ResumenAnio } from "../api";
 import { Fuentes } from "../componentes/Fuentes";
 import { NumeroGrande } from "../componentes/NumeroGrande";
 import { describirAnios } from "../formato";
+import { rutaDe } from "../navegacion";
 
 interface Props {
   anios: number[];
@@ -22,12 +23,14 @@ export function Portada({ anios, filas }: Props) {
         Diputados · {periodo}. Datos públicos, cada uno con su fuente a la vista.
       </p>
       <div className="numeros">
-        <NumeroGrande etiqueta="Gasto total del Congreso" />
-        <NumeroGrande etiqueta="Leyes sancionadas" />
         <NumeroGrande etiqueta="Votaciones nominales" valor={sumar(filas, "votaciones")} detalle="Votaciones con registro de cómo votó cada diputado" />
         <NumeroGrande etiqueta="Sesiones con votación" valor={sumar(filas, "sesiones")} detalle="Reuniones de la Cámara en las que se votó" />
       </div>
       <Fuentes fuentes={filas.flatMap((fila) => fila.fuentes)} />
+      <p className="nota">
+        Gasto total, leyes sancionadas y costo por ley todavía no tienen datos cargados:{" "}
+        <a href={rutaDe("proximamente")}>ver lo que viene</a>.
+      </p>
       <p className="aclaracion">
         El Congreso no solo hace leyes: también controla al Poder Ejecutivo, debate, trabaja en comisiones y aprueba
         declaraciones y resoluciones. Estos números miden solo una parte de su trabajo.

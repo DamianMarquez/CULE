@@ -45,17 +45,18 @@ h1, h2, h3 { line-height: 1.2; margin: 0; }
 main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 
 /* Barra superior con el filtro de años */
-.barra {
+.barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding-block: 14px; }
+.menu { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9375rem; }
+.menu a { color: var(--texto-secundario); text-decoration: none; padding-block: 2px; border-bottom: 2px solid transparent; }
+.menu a:hover { color: var(--texto); }
+.menu a[aria-current="page"] { color: var(--texto); border-bottom-color: var(--acento); font-weight: 600; }
+.filtro-anios {
   position: sticky;
   top: 0;
   z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 24px;
-  padding-block: 12px;
+  padding-block: 10px;
   background: var(--fondo);
-  border-bottom: 1px solid var(--grilla);
+  border-block: 1px solid var(--grilla);
 }
 .marca { font-weight: 800; font-size: 1.25rem; text-decoration: none; color: var(--texto); }
 .selector-anios { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
@@ -78,6 +79,14 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 .leyenda-grafico { color: var(--texto); }
 .atajo:hover, .chip:hover { border-color: var(--acento); }
 
+/* Páginas aparte (Próximamente, Aviso legal) */
+.pagina { padding-block: 40px 24px; }
+.pagina h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); }
+.pagina__bajada { color: var(--texto-secundario); margin: 8px 0 24px; max-width: 75ch; }
+.pagina--texto { max-width: 75ch; }
+.pagina--texto h2 { font-size: 1.125rem; margin-top: 28px; }
+.pagina--texto p { margin: 8px 0 0; }
+
 /* Portada */
 .portada { padding-block: 40px 24px; }
 .portada h1 { font-size: clamp(1.75rem, 4vw, 2.75rem); max-width: 24ch; }
@@ -89,8 +98,6 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 .numero-grande__etiqueta { font-size: 0.875rem; color: var(--texto-secundario); }
 .numero-grande__valor { font-size: 2.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .numero-grande__detalle { font-size: 0.8125rem; color: var(--texto-secundario); }
-.numero-grande--pendiente { border-style: dashed; }
-.numero-grande--pendiente .numero-grande__valor { font-size: 1.125rem; font-weight: 600; color: var(--texto-secundario); padding-block: 10px; }
 
 /* Secciones */
 .seccion { margin-block: 24px; padding: 24px; background: var(--superficie); border: 1px solid var(--grilla); border-radius: var(--radio); }
@@ -124,7 +131,7 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 
 /* Medidas pendientes */
 .pendientes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
-.pendiente { padding: 16px; border: 1px dashed var(--grilla); border-radius: var(--radio); }
+.pendiente { padding: 16px; background: var(--superficie); border: 1px dashed var(--grilla); border-radius: var(--radio); }
 .pendiente header { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
 .pendiente h3 { font-size: 1rem; }
 .pendiente p { margin: 8px 0 0; font-size: 0.875rem; }
@@ -140,6 +147,7 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 .tabla th { position: sticky; top: 0; background: var(--superficie); font-weight: 600; }
 .tabla__numero { text-align: right !important; font-variant-numeric: tabular-nums; }
 .tabla__fecha { white-space: nowrap; }
+.tabla__acta { white-space: nowrap; }
 .tabla__extra { display: block; color: var(--texto-secundario); }
 
-.pie { padding-block: 24px 48px; font-size: 0.8125rem; color: var(--texto-secundario); }
+.pie { padding-block: 24px 48px; border-top: 1px solid var(--grilla); font-size: 0.8125rem; color: var(--texto-secundario); }

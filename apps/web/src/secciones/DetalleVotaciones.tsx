@@ -29,7 +29,7 @@ export function DetalleVotaciones({ anios }: Props) {
     <Seccion
       id="detalle"
       titulo="Detalle de votaciones"
-      bajada="Para periodistas y curiosos: cada votación nominal, con su acta y su fuente."
+      bajada="Para periodistas y curiosos: cada votación nominal con el link a su acta en el sitio oficial de la Cámara, donde podés revisar el resultado y cómo votó cada diputado."
       fuentes={votaciones.map((votacion) => votacion.fuente)}
     >
       <div className="filtros">
@@ -67,7 +67,7 @@ export function DetalleVotaciones({ anios }: Props) {
                   <th className="tabla__numero">Neg.</th>
                   <th className="tabla__numero">Abst.</th>
                   <th className="tabla__numero">Aus.</th>
-                  <th>Acta</th>
+                  <th>Acta oficial</th>
                 </tr>
               </thead>
               <tbody>
@@ -83,7 +83,15 @@ export function DetalleVotaciones({ anios }: Props) {
                     <td className="tabla__numero">{formatearNumero(votacion.negativos)}</td>
                     <td className="tabla__numero">{formatearNumero(votacion.abstenciones)}</td>
                     <td className="tabla__numero">{formatearNumero(votacion.ausentes)}</td>
-                    <td title={`Período ${votacion.periodo}, reunión ${votacion.reunion}`}>{votacion.actaId}</td>
+                    <td className="tabla__acta" title={`Período ${votacion.periodo}, reunión ${votacion.reunion}`}>
+                      {votacion.urlActaOficial ? (
+                        <a href={votacion.urlActaOficial} target="_blank" rel="noreferrer">
+                          Acta {votacion.actaId} ↗
+                        </a>
+                      ) : (
+                        votacion.actaId
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

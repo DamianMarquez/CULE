@@ -1,5 +1,4 @@
 import { DatosPendientes } from "../componentes/DatosPendientes";
-import { Seccion } from "../componentes/Seccion";
 
 const MEDIDAS = [
   {
@@ -29,18 +28,18 @@ const MEDIDAS = [
   },
 ];
 
-export function MedidasPendientes() {
+export function Proximamente() {
   return (
-    <Seccion
-      id="pendientes"
-      titulo="Lo que viene"
-      bajada="Estas medidas ya tienen su lugar en el tablero. Las mostramos cuando tengamos los datos de la fuente oficial: no publicamos números estimados."
-    >
+    <section className="pagina" aria-labelledby="proximamente-titulo">
+      <h1 id="proximamente-titulo">Próximamente</h1>
+      <p className="pagina__bajada">
+        Estas medidas se suman al tablero cuando tengamos los datos de la fuente oficial. No publicamos números estimados.
+      </p>
       <div className="pendientes">
         {MEDIDAS.map((medida) => (
           <DatosPendientes key={medida.titulo} {...medida} />
         ))}
       </div>
-    </Seccion>
+    </section>
   );
 }

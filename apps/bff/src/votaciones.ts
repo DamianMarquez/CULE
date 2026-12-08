@@ -4,6 +4,12 @@ import { pool } from "./db.js";
 const CAMARAS = ["diputados", "senado"] as const;
 type Camara = (typeof CAMARAS)[number];
 
+// El id del acta es el mismo en HCDN y ArgentinaDatos, y es el que usa el sitio oficial de votaciones.
+const URL_ACTA_OFICIAL: Record<Camara, ((actaId: number) => string) | null> = {
+  diputados: (actaId) => `https://votaciones.hcdn.gob.ar/pdf/acta/${actaId}`,
+  senado: null,
+};
+
 interface Fuente {
   nombre: string;
   organismo: string;
@@ -25,6 +31,8 @@ interface Votacion {
   periodo: number;
   reunion: number;
   fuente: Fuente;
+  // PDF del acta en el sitio oficial de la Cámara, para que cualquiera revise el dato en el original.
+  urlActaOficial: string | null;
 }
 
 interface ResumenAnio {
@@ -113,8 +121,10 @@ votacionesRouter.get("/", async (req, res) => {
     return;
   }
 
-  const { rows } = await pool.query<Votacion>(VOTACIONES_DEL_ANIO, [camara, anio[0]]);
-  res.json({ camara, anio: anio[0], aclaracion: ACLARACION, votaciones: rows });
+  const { rows } = await pool.query<Omit<Votacion, "urlActaOficial">>(VOTACIONES_DEL_ANIO, [camara, anio[0]]);
+  const urlActa = URL_ACTA_OFICIAL[camara];
+  const votaciones: Votacion[] = rows.map((fila) => ({ ...fila, urlActaOficial: urlActa ? urlActa(fila.actaId) : null }));
+  res.json({ camara, anio: anio[0], aclaracion: ACLARACION, votaciones });
 });
 
 votacionesRouter.get("/resumen", async (req, res) => {
