@@ -3,6 +3,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { GastoAnio, ResumenGasto } from "../api";
 import { TOOLTIP } from "../componentes/estiloGraficos";
 import { GraficoPorAnio } from "../componentes/GraficoPorAnio";
+import { useMontos } from "../componentes/montos";
 import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
 import { armarVistas, type IdVista, type Vista } from "../componentes/vistasGasto";
@@ -34,18 +35,20 @@ function DesgloseAnio({ fila, vista }: { fila: GastoAnio; vista: Vista }) {
   if (resto > 0) incisos.push({ nombre: "Otros", devengado: resto });
   const externos = fila.porServicio.filter((servicio) => servicio.grupo === "organismo_externo");
   const total = ver(fila.congreso.devengado);
+  const moneda = vista.moneda ?? undefined;
 
   return (
     <>
       <div className="numeros">
-        <NumeroGrande etiqueta="Gasto del Congreso" valor={total} formato={vista.formato} detalle={detalleTotal(fila, vista, total)} />
-        <NumeroGrande etiqueta="Diputados" valor={ver(fila.porCamara.diputados)} formato={vista.formato} />
-        <NumeroGrande etiqueta="Senado" valor={ver(fila.porCamara.senado)} formato={vista.formato} />
-        {vista.esMonto && !fila.enCurso && (
+        <NumeroGrande etiqueta="Gasto del Congreso" valor={total} formato={vista.formato} moneda={moneda} detalle={detalleTotal(fila, vista, total)} />
+        <NumeroGrande etiqueta="Diputados" valor={ver(fila.porCamara.diputados)} formato={vista.formato} moneda={moneda} />
+        <NumeroGrande etiqueta="Senado" valor={ver(fila.porCamara.senado)} formato={vista.formato} moneda={moneda} />
+        {vista.moneda && !fila.enCurso && (
           <NumeroGrande
             etiqueta="Por día"
             valor={total / diasDelAnio(fila.anio)}
             formato={vista.formato}
+            moneda={moneda}
             detalle={`Gasto del año dividido ${diasDelAnio(fila.anio)} días (cálculo propio)`}
           />
         )}
@@ -73,7 +76,7 @@ function DesgloseAnio({ fila, vista }: { fila: GastoAnio; vista: Vista }) {
               <span className="leyenda__marca" style={{ background: COLORES[i] }} />
               <span>
                 <strong>{inciso.nombre}</strong>: {formatearPorcentaje(inciso.devengado, fila.congreso.devengado)}
-                {vista.esMonto && ` (${vista.formato(ver(inciso.devengado))})`}
+                {vista.moneda && ` (${vista.formato(ver(inciso.devengado))})`}
               </span>
             </li>
           ))}
@@ -103,7 +106,8 @@ function DesgloseAnio({ fila, vista }: { fila: GastoAnio; vista: Vista }) {
 
 // Gasto devengado del Congreso. Con un año, el desglose; con varios, la evolución por cámara.
 export function Gasto({ resumen, anios, onElegirAnio }: Props) {
-  const vistas = armarVistas(resumen);
+  const { completos } = useMontos();
+  const vistas = armarVistas(resumen, completos);
   const [idVista, setIdVista] = useState<IdVista>(resumen.pesosConstantesDe ? "pesos-hoy" : "pesos-corrientes");
   const vista = vistas.find((opcion) => opcion.id === idVista)!;
 

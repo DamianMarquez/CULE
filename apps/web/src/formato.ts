@@ -6,11 +6,13 @@ const fecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: 
 
 export const formatearNumero = (valor: number) => numero.format(valor);
 
-// Plata: en millones (M), que es como la publica el presupuesto. "$ 836.800 M", "US$ 1,8 M" (un decimal si es chico).
+// Plata. Resumida, en millones (M), que es como la publica el presupuesto: "$ 836.800 M", "US$ 1,8 M" (un decimal si es
+// chico). Completa, con todos sus dígitos: "$ 836.800.000.000".
+export type Moneda = "$" | "US$";
 const unDecimal = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 const millones = (monto: number) => (monto < 1e8 ? unDecimal : numero).format(monto / 1e6);
-export const formatearPesos = (pesos: number) => `$ ${millones(pesos)} M`;
-export const formatearDolares = (dolares: number) => `US$ ${millones(dolares)} M`;
+export const formatearMonto = (monto: number, moneda: Moneda, completo: boolean) =>
+  completo ? `${moneda} ${numero.format(monto)}` : `${moneda} ${millones(monto)} M`;
 
 // Versión corta para ejes de gráficos, sin moneda: "837 mil M", "1,2 bill.".
 export function formatearMontoCorto(monto: number): string {

@@ -1,8 +1,9 @@
 import type { GastoAnio, ResumenAnio, ResumenLeyes, ResumenLeyesAnio } from "../api";
 import { GraficoPorAnio } from "../componentes/GraficoPorAnio";
+import { useMontos } from "../componentes/montos";
 import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
-import { formatearMontoCorto, formatearNumero, formatearPesos } from "../formato";
+import { formatearMontoCorto, formatearNumero } from "../formato";
 
 interface Props {
   leyes: ResumenLeyes;
@@ -60,6 +61,7 @@ function armarFilas({ leyes, gasto, votaciones, anios }: Props): FilaCosto[] {
 }
 
 function DesgloseAnio({ fila }: { fila: FilaCosto }) {
+  const { formatoDe } = useMontos();
   const promedio = fila.leyes - fila.sinConteo === 0 ? 0 : fila.articulos / (fila.leyes - fila.sinConteo);
   return (
     <>
@@ -75,7 +77,7 @@ function DesgloseAnio({ fila }: { fila: FilaCosto }) {
         {COSTOS.map((costo) => {
           const valor = costo.calcular(fila);
           return valor === null ? null : (
-            <NumeroGrande key={costo.clave} etiqueta={costo.nombre} valor={valor} formato={formatearPesos} detalle={costo.detalle} />
+            <NumeroGrande key={costo.clave} etiqueta={costo.nombre} valor={valor} formato={formatoDe("$")} moneda="$" detalle={costo.detalle} />
           );
         })}
       </div>
@@ -87,6 +89,7 @@ function DesgloseAnio({ fila }: { fila: FilaCosto }) {
 // Leyes del año, sus artículos y lo que cuesta cada una: el cruce de plata contra resultados.
 export function Leyes(props: Props) {
   const { leyes, anios, pesosConstantesDe, onElegirAnio } = props;
+  const { formatoDe } = useMontos();
   const filas = armarFilas(props);
   const aniosSinLeyes = anios.filter((anio) => !filas.some((fila) => fila.anio === anio));
   const sinPublicar = filas.flatMap((fila) => fila.sinPublicar);
@@ -132,7 +135,7 @@ export function Leyes(props: Props) {
               titulo={`${costo.nombre} (pesos de ${pesosConstantesDe?.anio ?? "hoy"})`}
               filas={filasDe(costo)}
               series={[{ clave: "valor", nombre: costo.nombre, color: "var(--serie-2)" }]}
-              formato={formatearPesos}
+              formato={formatoDe("$")}
               formatoEje={formatearMontoCorto}
               onElegirAnio={onElegirAnio}
             />

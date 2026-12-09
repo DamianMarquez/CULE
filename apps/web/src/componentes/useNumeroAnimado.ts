@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const DURACION_MS = 600;
-const prefiereSinMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const prefiereSinMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Lleva el número desde el valor anterior al nuevo en una transición corta. Sin animación si el sistema la pide reducida.
 export function useNumeroAnimado(valor: number): number {
