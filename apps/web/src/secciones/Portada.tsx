@@ -1,7 +1,8 @@
 import type { Fuente, GastoAnio, ResumenAnio, ResumenLeyesAnio } from "../api";
 import { Fuentes } from "../componentes/Fuentes";
+import { useMontos } from "../componentes/montos";
 import { NumeroGrande } from "../componentes/NumeroGrande";
-import { describirAnios, formatearNumero, formatearPesos } from "../formato";
+import { describirAnios, formatearNumero } from "../formato";
 
 interface Props {
   anios: number[];
@@ -19,6 +20,8 @@ const sumar = (filas: ResumenAnio[], clave: "votaciones" | "sesiones") => filas.
 // Lo primero que ve el ciudadano: pocos números grandes para los años elegidos.
 export function Portada({ anios, filas, gasto, leyes, fuentesLeyes, fuentesGasto, fuentesIpc, pesosConstantesDe }: Props) {
   // Pesos de años distintos solo se suman ajustados por inflación. Sin IPC para algún año, se muestra el último elegido.
+  const { completos, formatoDe } = useMontos();
+  const enMillones = completos ? "" : ". M = millones de pesos";
   const ultimoGasto = gasto[gasto.length - 1];
   const sumable = gasto.length > 1 && pesosConstantesDe !== null && gasto.every((fila) => fila.factorPesosConstantes !== null);
   const totalAjustado = gasto.reduce((total, fila) => total + fila.congreso.devengado * (fila.factorPesosConstantes ?? 0), 0);
@@ -36,16 +39,18 @@ export function Portada({ anios, filas, gasto, leyes, fuentesLeyes, fuentesGasto
           <NumeroGrande
             etiqueta={`Gasto del Congreso ${describirAnios(gasto.map((fila) => fila.anio))}`}
             valor={totalAjustado}
-            formato={formatearPesos}
-            detalle={`Suma de los años ajustada por inflación, en pesos de ${pesosConstantesDe.anio}. M = millones de pesos`}
+            formato={formatoDe("$")}
+            moneda="$"
+            detalle={`Suma de los años ajustada por inflación, en pesos de ${pesosConstantesDe.anio}${enMillones}`}
           />
         )}
         {ultimoGasto && !sumable && (
           <NumeroGrande
             etiqueta={`Gasto del Congreso en ${ultimoGasto.anio}`}
             valor={ultimoGasto.congreso.devengado}
-            formato={formatearPesos}
-            detalle={`${ultimoGasto.enCurso ? "Año en curso: lo gastado hasta hoy" : "Senado, Diputados y servicios comunes"}. M = millones de pesos`}
+            formato={formatoDe("$")}
+            moneda="$"
+            detalle={`${ultimoGasto.enCurso ? "Año en curso: lo gastado hasta hoy" : "Senado, Diputados y servicios comunes"}${enMillones}`}
           />
         )}
         <NumeroGrande

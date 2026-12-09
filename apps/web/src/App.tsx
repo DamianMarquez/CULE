@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { usePedido, type ResumenGasto, type ResumenLeyes, type ResumenVotaciones } from "./api";
+import { OpcionesMontos } from "./componentes/OpcionesMontos";
 import { SelectorAnios } from "./componentes/SelectorAnios";
 import { anioActualArgentina } from "./formato";
 import { cambiarAniosDelLink, rutaDe, useAniosDelLink, usePantalla, type Pantalla } from "./navegacion";
@@ -48,6 +49,7 @@ function Tablero() {
     <>
       <div className="filtro-anios">
         <SelectorAnios disponibles={aniosDisponibles(datos, gasto, leyes)} seleccionados={seleccionados} anioActual={ANIO_ACTUAL} onCambio={cambiarAniosDelLink} />
+        <OpcionesMontos />
       </div>
       {[resumen, pedidoGasto, pedidoLeyes].some((pedido) => pedido.estado === "error") && (
         <p className="aviso aviso--error">No pudimos traer los datos. Probá de nuevo en un rato.</p>
