@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-// Tipos de las respuestas del BFF (apps/bff/src/votaciones.ts).
+// Tipos de las respuestas del BFF (apps/bff/src).
 export interface Fuente {
   nombre: string;
   organismo: string;
@@ -83,6 +83,38 @@ export interface ResumenGasto {
   anios: GastoAnio[];
   fuentes: Fuente[];
   fuentesIndicadores: Record<"ipc" | "dolar" | "pbi" | "gastoEstado", Fuente[]>;
+}
+
+export interface ResumenLeyesAnio {
+  anio: number;
+  enCurso: boolean;
+  leyes: number;
+  articulos: number;
+  sinConteo: number;
+  sinPublicar: number[];
+}
+
+export interface ResumenLeyes {
+  aclaracion: string;
+  anios: ResumenLeyesAnio[];
+  fuentes: Fuente[];
+}
+
+export interface Ley {
+  numero: number;
+  fechaSancion: string;
+  fechaBoletin: string | null;
+  titulo: string;
+  resumen: string | null;
+  articulos: number | null;
+  terminaEnComuniquese: boolean | null;
+  urlTexto: string;
+  fuente: Fuente;
+}
+
+export interface LeyesDelAnio {
+  anio: number;
+  leyes: Ley[];
 }
 
 export type Pedido<T> = { estado: "cargando" } | { estado: "error" } | { estado: "listo"; datos: T };

@@ -1,12 +1,14 @@
 import { useEffect } from "react";
-import { usePedido, type ResumenGasto, type ResumenVotaciones } from "./api";
+import { usePedido, type ResumenGasto, type ResumenLeyes, type ResumenVotaciones } from "./api";
 import { SelectorAnios } from "./componentes/SelectorAnios";
 import { anioActualArgentina } from "./formato";
 import { cambiarAniosDelLink, rutaDe, useAniosDelLink, usePantalla, type Pantalla } from "./navegacion";
 import { Actividad } from "./secciones/Actividad";
 import { AvisoLegal } from "./secciones/AvisoLegal";
+import { DetalleLeyes } from "./secciones/DetalleLeyes";
 import { DetalleVotaciones } from "./secciones/DetalleVotaciones";
 import { Gasto } from "./secciones/Gasto";
+import { Leyes } from "./secciones/Leyes";
 import { Portada } from "./secciones/Portada";
 import { Presentismo } from "./secciones/Presentismo";
 import { Proximamente } from "./secciones/Proximamente";
@@ -35,6 +37,8 @@ function Tablero() {
   const pedidoGasto = usePedido<ResumenGasto>("/api/gasto/resumen");
   const gasto = pedidoGasto.estado === "listo" ? pedidoGasto.datos : null;
   const gastoSeleccionado = gasto?.anios.filter((fila) => seleccionados.includes(fila.anio)) ?? [];
+  const pedidoLeyes = usePedido<ResumenLeyes>("/api/leyes/resumen");
+  const leyes = pedidoLeyes.estado === "listo" ? pedidoLeyes.datos : null;
   const elegirAnio = (anio: number) => cambiarAniosDelLink([anio]);
 
   const filas = datos?.anios.filter((fila) => seleccionados.includes(fila.anio)) ?? [];
@@ -43,20 +47,32 @@ function Tablero() {
   return (
     <>
       <div className="filtro-anios">
-        <SelectorAnios disponibles={aniosDisponibles(datos, gasto)} seleccionados={seleccionados} anioActual={ANIO_ACTUAL} onCambio={cambiarAniosDelLink} />
+        <SelectorAnios disponibles={aniosDisponibles(datos, gasto, leyes)} seleccionados={seleccionados} anioActual={ANIO_ACTUAL} onCambio={cambiarAniosDelLink} />
       </div>
-      {(resumen.estado === "error" || pedidoGasto.estado === "error") && (
+      {[resumen, pedidoGasto, pedidoLeyes].some((pedido) => pedido.estado === "error") && (
         <p className="aviso aviso--error">No pudimos traer los datos. Probá de nuevo en un rato.</p>
       )}
       <Portada
         anios={seleccionados}
         filas={filas}
         gasto={gastoSeleccionado}
+        leyes={leyes?.anios.filter((fila) => seleccionados.includes(fila.anio)) ?? []}
+        fuentesLeyes={leyes?.fuentes ?? []}
         fuentesGasto={gasto?.fuentes ?? []}
         fuentesIpc={gasto?.fuentesIndicadores.ipc ?? []}
         pesosConstantesDe={gasto?.pesosConstantesDe ?? null}
       />
       {gasto && <Gasto resumen={gasto} anios={seleccionados} onElegirAnio={elegirAnio} />}
+      {leyes && (
+        <Leyes
+          leyes={leyes}
+          gasto={gastoSeleccionado}
+          votaciones={filas}
+          pesosConstantesDe={gasto?.pesosConstantesDe ?? null}
+          anios={seleccionados}
+          onElegirAnio={elegirAnio}
+        />
+      )}
       {datos && (
         <Votaciones
           filas={filas}
@@ -68,6 +84,7 @@ function Tablero() {
       )}
       <Actividad anios={seleccionados} />
       <Presentismo anios={seleccionados} />
+      <DetalleLeyes anios={seleccionados} />
       <DetalleVotaciones anios={seleccionados} />
     </>
   );

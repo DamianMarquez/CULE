@@ -13,6 +13,8 @@ Cada conexión a la base queda en modo solo lectura: el BFF no puede escribir au
 | `GET /api/votaciones/actividad?anios=2024,2025` | Calendario: cantidad de votaciones nominales por día (fecha en hora argentina) y las fuentes. `anios` es obligatorio. |
 | `GET /api/gasto/resumen?anios=2024,2025` | Gasto del Poder Legislativo por año (Presupuesto Abierto): Congreso (cámaras + servicios comunes) vigente y devengado, por cámara, por inciso, por servicio, organismos externos aparte, el factor para pasar a pesos constantes (IPC INDEC) y las referencias de cada año para otras vistas: dólar oficial promedio, PBI y gasto total del Estado. Fuentes del gasto y de cada indicador por separado. Sin `anios`, todos. |
 | `GET /api/votaciones/presentismo?anios=2024,2025` | Por legislador: votaciones en las que figura y cuántas tiene como ausente, con las fuentes. `anios` es obligatorio. |
+| `GET /api/leyes/resumen?anios=2024,2025` | Por año de sanción (InfoLEG): leyes publicadas, artículos sumados, leyes sin conteo y los números de ley sin publicar (huecos en la numeración, lo habitual es un veto total). Sin `anios`, todos. |
+| `GET /api/leyes?anio=2025` | Capa de detalle: cada ley del año (número, fechas de sanción y Boletín Oficial, título, resumen, artículos) con `urlTexto`, su texto original en argentina.gob.ar. |
 
 Parámetros de `/api/votaciones/resumen` (opcionales):
 

@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
 import { pool } from "./db.js";
 import { gastoRouter } from "./gasto.js";
+import { leyesRouter } from "./leyes.js";
 import { votacionesRouter } from "./votaciones.js";
 
 const app = express();
@@ -13,6 +14,7 @@ app.get("/api/salud", async (_req, res) => {
 
 app.use("/api/votaciones", votacionesRouter);
 app.use("/api/gasto", gastoRouter);
+app.use("/api/leyes", leyesRouter);
 
 const manejarError: ErrorRequestHandler = (error, _req, res, _next) => {
   console.error(error);
