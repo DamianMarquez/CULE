@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler } from "express";
+import path from "node:path";
 import { pool } from "./db.js";
 import { gastoRouter } from "./gasto.js";
 import { leyesRouter } from "./leyes.js";
@@ -15,6 +16,12 @@ app.get("/api/salud", async (_req, res) => {
 app.use("/api/votaciones", votacionesRouter);
 app.use("/api/gasto", gastoRouter);
 app.use("/api/leyes", leyesRouter);
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "No existe" });
+});
+
+// El front compilado (apps/web/dist). El tablero navega con #, así que no hace falta redirigir rutas a index.html.
+app.use(express.static(path.resolve(__dirname, "../../web/dist")));
 
 const manejarError: ErrorRequestHandler = (error, _req, res, _next) => {
   console.error(error);
