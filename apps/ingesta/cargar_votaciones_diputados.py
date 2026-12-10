@@ -30,6 +30,7 @@ import os
 import re
 import time
 import unicodedata
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -60,6 +61,7 @@ FUENTE = (
 
 # Códigos de resultado del índice (los mismos que usa el sitio). El empate queda sin resultado.
 RESULTADOS = {0: "afirmativo", 1: "negativo"}
+VACANTES = ("no incorporado", "pendiente de incorporacion", "legislador a designar")
 VOTOS = {
     "AFIRMATIVO": "afirmativo",
     "NEGATIVO": "negativo",
@@ -148,9 +150,10 @@ def clave(texto: str) -> str:
 
 
 def es_banca_vacante(nombre: str) -> bool:
-    """Bancas sin diputado: ',', 'DIP, PENDIENTE DE INCORPORACION' o '. NO INCORPORADO, Legislador 1'."""
+    """Bancas sin diputado: ',', 'DIP, PENDIENTE DE INCORPORACION', '. NO INCORPORADO, Legislador 1' o
+    'LEGISLADOR, A DESIGNAR' (este último aparece varias veces en la misma acta, una por banca)."""
     nombre_clave = clave(nombre)
-    return not nombre_clave or "no incorporado" in nombre_clave or "pendiente de incorporacion" in nombre_clave
+    return not nombre_clave or any(marca in nombre_clave for marca in VACANTES)
 
 
 def bajar(sesion: requests.Session, ruta: str) -> requests.Response:
@@ -195,6 +198,9 @@ def leer_detalle(sesion: requests.Session, acta: Acta) -> DetalleActa:
     desconocidos = {voto for _, voto, _, _ in detalle.votos} - VOTOS.keys()
     if desconocidos:
         raise ValueError(f"acta {acta.acta_id}: votos que no conozco {desconocidos}")
+    repetidos = [n for n, cant in Counter(clave(n) for n, *_ in detalle.votos).items() if cant > 1]
+    if repetidos:
+        raise ValueError(f"acta {acta.acta_id}: nombres repetidos {repetidos} (¿otra forma de banca vacante?)")
     return detalle
 
 
