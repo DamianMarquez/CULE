@@ -45,7 +45,7 @@ El deploy lo hace `deploy.sh` en la raíz del repo, que corre **en el servidor**
 2. **Node.js**: activalo en el mismo dominio con:
    - **Application Root**: la carpeta del repo (`/cule`).
    - **Document Root**: `/cule/apps/web/dist` (el front compilado; Plesk exige que esté dentro de la Application Root).
-   - **Application Startup File**: `apps/bff/dist/server.js`.
+   - **Application Startup File**: `app.js` (en la raíz; carga `apps/bff/dist/server.js`). LiteSpeed busca `app.js` aunque el panel diga otra cosa.
    - **Application Mode**: production.
    - **Node.js Version**: la 24 si el panel la ofrece. El script usa la de nodenv igual, pero Passenger arranca la app con la que elijas acá.
 3. En **Custom environment variables** agregá `DATABASE_URL` con la cadena del Session pooler de Supabase. No hace falta `PORT`: Passenger lo asigna.
