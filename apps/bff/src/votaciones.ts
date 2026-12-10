@@ -5,10 +5,10 @@ import { pool } from "./db.js";
 const CAMARAS = ["diputados", "senado"] as const;
 type Camara = (typeof CAMARAS)[number];
 
-// El id del acta es el de la Consulta de Votaciones de la HCDN, de donde salen los datos.
-const URL_ACTA_OFICIAL: Record<Camara, ((actaId: number) => string) | null> = {
+// El id del acta es el de cada cámara: Consulta de Votaciones de la HCDN y detalle de actas del Senado.
+const URL_ACTA_OFICIAL: Record<Camara, (actaId: number) => string> = {
   diputados: (actaId) => `https://votaciones.hcdn.gob.ar/pdf/acta/${actaId}`,
-  senado: null,
+  senado: (actaId) => `https://www.senado.gob.ar/votaciones/detalleActa/${actaId}`,
 };
 
 interface Votacion {
@@ -25,7 +25,7 @@ interface Votacion {
   reunion: number;
   fuente: Fuente;
   // PDF del acta en el sitio oficial de la Cámara, para que cualquiera revise el dato en el original.
-  urlActaOficial: string | null;
+  urlActaOficial: string;
 }
 
 interface ResumenAnio {
@@ -106,7 +106,8 @@ const PRESENTISMO = `
        and ${ANIO_ARGENTINA} = any($2)
      group by vo.legislador_id, v.sesion_id
   )
-  select l.nombre,
+  select l.id::int as id,
+         l.nombre,
          sum(p.votaciones)::int as votaciones,
          sum(p.ausencias)::int as ausencias,
          count(*)::int as sesiones,
@@ -118,6 +119,7 @@ const PRESENTISMO = `
    order by l.nombre`;
 
 interface PresentismoLegislador {
+  id: number;
   nombre: string;
   votaciones: number;
   ausencias: number;
@@ -161,8 +163,7 @@ votacionesRouter.get("/", async (req, res) => {
   }
 
   const { rows } = await pool.query<Omit<Votacion, "urlActaOficial">>(VOTACIONES_DEL_ANIO, [camara, anio[0]]);
-  const urlActa = URL_ACTA_OFICIAL[camara];
-  const votaciones: Votacion[] = rows.map((fila) => ({ ...fila, urlActaOficial: urlActa ? urlActa(fila.actaId) : null }));
+  const votaciones: Votacion[] = rows.map((fila) => ({ ...fila, urlActaOficial: URL_ACTA_OFICIAL[camara](fila.actaId) }));
   res.json({ camara, anio: anio[0], aclaracion: ACLARACION, votaciones });
 });
 
@@ -209,4 +210,310 @@ votacionesRouter.get("/presentismo", async (req, res) => {
     fuentesDeAnios(camara, anios),
   ]);
   res.json({ camara, anios, legisladores, fuentes });
+});
+
+// --- Por votación, por bloque y por legislador ---
+
+// Un voto sin bloque en el acta se agrupa aparte, con un nombre que deja claro que el dato falta.
+const SIN_BLOQUE = "Sin bloque informado";
+const BLOQUE = `coalesce(vo.bloque, '${SIN_BLOQUE}')`;
+const EMITIDO = `vo.voto in ('afirmativo', 'negativo', 'abstencion')`;
+
+// Votos de la cámara ($1) en los años pedidos ($2), con el bloque al votar. `extra` acota más (siempre texto fijo, nunca datos del pedido).
+const votosDeAnios = (extra = "") => `
+  votos as (
+    select vo.votacion_id, vo.legislador_id, ${BLOQUE} as bloque, vo.distrito, vo.voto
+      from voto vo
+      join votacion v on v.id = vo.votacion_id
+     where v.camara = $1
+       and ${ANIO_ARGENTINA} = any($2)
+       ${extra}
+  )`;
+
+// Cuántos votos de cada opción emitió cada bloque en cada votación. Necesita el CTE votos.
+const CONTEO_POR_BLOQUE = `
+  conteo as (
+    select votacion_id,
+           bloque,
+           count(*)::int as votos,
+           count(*) filter (where voto = 'ausente')::int as ausencias,
+           count(*) filter (where voto = 'afirmativo')::int as afirmativos,
+           count(*) filter (where voto = 'negativo')::int as negativos,
+           count(*) filter (where voto = 'abstencion')::int as abstenciones
+      from votos
+     group by 1, 2
+  )`;
+
+// Postura de cada bloque en cada votación: lo que votó la mayoría de sus presentes (afirmativo, negativo o abstención).
+// Si las dos opciones más votadas empatan, el bloque se partió y no tiene postura.
+const POSTURA = `case
+    when c.afirmativos > greatest(c.negativos, c.abstenciones) then 'afirmativo'
+    when c.negativos > greatest(c.afirmativos, c.abstenciones) then 'negativo'
+    when c.abstenciones > greatest(c.afirmativos, c.negativos) then 'abstencion'
+  end::tipo_voto`;
+const PRESENTES = "(c.afirmativos + c.negativos + c.abstenciones)";
+
+// Postura y presentes de cada bloque en cada votación. Necesita el CTE votos.
+const POSTURA_BLOQUE = `${CONTEO_POR_BLOQUE},
+  postura as (
+    select c.votacion_id, c.bloque, ${PRESENTES} as presentes, ${POSTURA} as voto
+      from conteo c
+  )`;
+
+// Un voto cuenta para "votó con su bloque" si fue emitido, el bloque tuvo al menos 2 presentes (uno solo coincide siempre consigo mismo) y una postura clara.
+const COMPARABLE = `${EMITIDO} and po.presentes >= 2 and po.voto is not null`;
+const JOIN_POSTURA = `
+  left join postura po on po.votacion_id = vo.votacion_id and po.bloque = vo.bloque`;
+
+const ACTA = `
+  select v.id,
+         v.acta_id as "actaId",
+         v.fecha_hora as "fechaHora",
+         v.titulo,
+         v.resultado,
+         v.tipo_mayoria as "tipoMayoria",
+         v.presidente,
+         v.afirmativos,
+         v.negativos,
+         v.abstenciones,
+         v.ausentes,
+         s.periodo,
+         s.reunion,
+         ${FUENTE_JSON} as fuente
+    from votacion v
+    join sesion s on s.id = v.sesion_id
+    join fuente f on f.id = v.fuente_id
+   where v.camara = $1
+     and v.acta_id = $2`;
+
+const VOTOS_DEL_ACTA = `
+  select l.id::int as id, l.nombre, ${BLOQUE} as bloque, vo.distrito, vo.voto
+    from voto vo
+    join legislador l on l.id = vo.legislador_id
+   where vo.votacion_id = $1
+   order by 3, l.nombre`;
+
+// Cohesión: de los votos emitidos por integrantes de un bloque (cuando tuvo 2 o más presentes), cuántos coincidieron con su postura.
+// Un bloque empatado no tiene postura: esa votación le baja la cohesión.
+const BLOQUES = `
+  with ${votosDeAnios()}, ${CONTEO_POR_BLOQUE},
+  integrantes as (
+    select bloque, count(distinct legislador_id)::int as integrantes
+      from votos
+     group by bloque
+  ),
+  por_bloque as (
+    select c.bloque,
+           count(*)::int as votaciones,
+           sum(c.votos)::int as votos,
+           sum(c.ausencias)::int as ausencias,
+           coalesce(sum(${PRESENTES}) filter (where ${PRESENTES} >= 2), 0)::int as emitidos,
+           coalesce(sum(greatest(c.afirmativos, c.negativos, c.abstenciones)) filter (where ${PRESENTES} >= 2 and ${POSTURA} is not null), 0)::int as alineados
+      from conteo c
+     group by c.bloque
+  )
+  select b.bloque as nombre,
+         i.integrantes,
+         b.votaciones,
+         round(b.votos::numeric / b.votaciones, 1)::float as "bancasPromedio",
+         b.votos,
+         b.ausencias,
+         b.emitidos,
+         b.alineados
+    from por_bloque b
+    join integrantes i using (bloque)
+   order by b.votos desc, b.bloque`;
+
+// Integrantes de un bloque ($3) en los años pedidos, con su presentismo y cuánto votaron con el bloque.
+const INTEGRANTES_BLOQUE = `
+  with ${votosDeAnios(`and ${BLOQUE} = $3`)}, ${POSTURA_BLOQUE}
+  select l.id::int as id,
+         l.nombre,
+         mode() within group (order by vo.distrito) as distrito,
+         count(*)::int as votaciones,
+         count(*) filter (where vo.voto = 'ausente')::int as ausencias,
+         count(*) filter (where ${COMPARABLE})::int as comparables,
+         count(*) filter (where ${COMPARABLE} and vo.voto = po.voto)::int as "conSuBloque"
+    from votos vo
+    join legislador l on l.id = vo.legislador_id
+    ${JOIN_POSTURA}
+   group by l.id, l.nombre
+   order by l.nombre`;
+
+// Para el buscador: quiénes votaron en los años pedidos, con el último bloque y la provincia por la que figuran.
+const LEGISLADORES = `
+  select l.id::int as id,
+         l.nombre,
+         (array_agg(${BLOQUE} order by v.fecha_hora desc))[1] as "ultimoBloque",
+         mode() within group (order by vo.distrito) as distrito,
+         count(*)::int as votaciones
+    from voto vo
+    join votacion v on v.id = vo.votacion_id
+    join legislador l on l.id = vo.legislador_id
+   where v.camara = $1
+     and ${ANIO_ARGENTINA} = any($2)
+   group by l.id, l.nombre
+   order by l.nombre`;
+
+const LEGISLADOR = `select id::int as id, nombre from legislador where camara = $1 and id = $2`;
+
+// Bloques por los que pasó en toda su carrera, en orden: si vuelve a un bloque anterior, es un tramo nuevo.
+const TRAMOS_DE_BLOQUE = `
+  with suyos as (
+    select ${BLOQUE} as bloque,
+           vo.distrito,
+           v.fecha_hora,
+           v.numero,
+           case when ${BLOQUE} is distinct from lag(${BLOQUE}) over (order by v.fecha_hora, v.numero) then 1 else 0 end as cambio
+      from voto vo
+      join votacion v on v.id = vo.votacion_id
+     where v.camara = $1
+       and vo.legislador_id = $2
+  ),
+  tramos as (
+    select *, sum(cambio) over (order by fecha_hora, numero) as tramo
+      from suyos
+  )
+  select bloque as nombre,
+         mode() within group (order by distrito) as distrito,
+         min(fecha_hora) as desde,
+         max(fecha_hora) as hasta,
+         count(*)::int as votaciones
+    from tramos
+   group by tramo, bloque
+   order by tramo`;
+
+// Su voto en cada votación de los años pedidos y si coincidió con la postura de su bloque (null si no aplica).
+const HISTORIAL = `
+  with ${votosDeAnios("and vo.votacion_id in (select votacion_id from voto where legislador_id = $3)")}, ${POSTURA_BLOQUE}
+  select v.acta_id as "actaId",
+         v.fecha_hora as "fechaHora",
+         v.titulo,
+         v.resultado,
+         vo.voto,
+         vo.bloque,
+         case when ${COMPARABLE} then vo.voto = po.voto end as "conSuBloque",
+         ${FUENTE_JSON} as fuente
+    from votos vo
+    join votacion v on v.id = vo.votacion_id
+    join fuente f on f.id = v.fuente_id
+    ${JOIN_POSTURA}
+   where vo.legislador_id = $3
+   order by v.fecha_hora desc, v.numero desc`;
+
+type Voto = "afirmativo" | "negativo" | "abstencion" | "ausente" | "presidente" | "sin_votar";
+
+interface VotoDelActa {
+  id: number;
+  nombre: string;
+  bloque: string;
+  distrito: string | null;
+  voto: Voto;
+}
+
+const totalDe = (conteo: Record<Voto, number>) => Object.values(conteo).reduce((total, n) => total + n, 0);
+
+const leerId = (valor: unknown) => (typeof valor === "string" && /^\d{1,9}$/.test(valor) ? Number(valor) : null);
+
+// Una votación: resultado, cómo votó cada bloque y cada legislador, con el link al acta oficial.
+votacionesRouter.get("/acta/:actaId", async (req, res) => {
+  const camara = leerCamara(req.query.camara);
+  const actaId = leerId(req.params.actaId);
+  if (!camara || actaId === null) {
+    res.status(400).json({ error: "Parámetros inválidos. Uso: /acta/5786?camara=diputados|senado" });
+    return;
+  }
+
+  const { rows } = await pool.query<Omit<Votacion, "urlActaOficial"> & { id: number; presidente: string | null }>(ACTA, [camara, actaId]);
+  if (rows.length === 0) {
+    res.status(404).json({ error: "No existe esa votación" });
+    return;
+  }
+  const { id, ...votacion } = rows[0];
+  const { rows: votos } = await pool.query<VotoDelActa>(VOTOS_DEL_ACTA, [id]);
+
+  const porBloque = new Map<string, Record<Voto, number>>();
+  for (const { bloque, voto } of votos) {
+    const conteo = porBloque.get(bloque) ?? { afirmativo: 0, negativo: 0, abstencion: 0, ausente: 0, presidente: 0, sin_votar: 0 };
+    conteo[voto] += 1;
+    porBloque.set(bloque, conteo);
+  }
+  const bloques = [...porBloque]
+    .map(([nombre, conteo]) => ({ nombre, ...conteo }))
+    .sort((a, b) => totalDe(b) - totalDe(a) || a.nombre.localeCompare(b.nombre));
+
+  res.json({
+    camara,
+    votacion: { ...votacion, urlActaOficial: URL_ACTA_OFICIAL[camara](actaId) },
+    bloques,
+    votos,
+  });
+});
+
+// Bloques que votaron en los años pedidos: tamaño, presentismo y cohesión.
+votacionesRouter.get("/bloques", async (req, res) => {
+  const filtro = leerCamaraYAnios(req, res);
+  if (!filtro) return;
+  const { camara, anios } = filtro;
+
+  const [{ rows: bloques }, fuentes] = await Promise.all([pool.query(BLOQUES, [camara, anios]), fuentesDeAnios(camara, anios)]);
+  res.json({ camara, anios, bloques, fuentes });
+});
+
+votacionesRouter.get("/bloques/integrantes", async (req, res) => {
+  const filtro = leerCamaraYAnios(req, res);
+  if (!filtro) return;
+  const { camara, anios } = filtro;
+  const nombre = req.query.nombre;
+  if (typeof nombre !== "string" || nombre.length === 0 || nombre.length > 200) {
+    res.status(400).json({ error: "Falta el nombre del bloque: ?nombre=" });
+    return;
+  }
+
+  const [{ rows: integrantes }, fuentes] = await Promise.all([
+    pool.query(INTEGRANTES_BLOQUE, [camara, anios, nombre]),
+    fuentesDeAnios(camara, anios),
+  ]);
+  res.json({ camara, anios, nombre, integrantes, fuentes });
+});
+
+votacionesRouter.get("/legisladores", async (req, res) => {
+  const filtro = leerCamaraYAnios(req, res);
+  if (!filtro) return;
+  const { camara, anios } = filtro;
+
+  const { rows: legisladores } = await pool.query(LEGISLADORES, [camara, anios]);
+  res.json({ camara, anios, legisladores });
+});
+
+// Ficha de un legislador: bloques por los que pasó (toda su carrera) y su historial de votos en los años pedidos.
+votacionesRouter.get("/legisladores/:id", async (req, res) => {
+  const filtro = leerCamaraYAnios(req, res);
+  if (!filtro) return;
+  const { camara, anios } = filtro;
+  const id = leerId(req.params.id);
+  if (id === null) {
+    res.status(400).json({ error: "Id de legislador inválido" });
+    return;
+  }
+
+  const { rows } = await pool.query<{ id: number; nombre: string }>(LEGISLADOR, [camara, id]);
+  if (rows.length === 0) {
+    res.status(404).json({ error: "No existe ese legislador en esta cámara" });
+    return;
+  }
+  const [{ rows: bloques }, { rows: historial }] = await Promise.all([
+    pool.query(TRAMOS_DE_BLOQUE, [camara, id]),
+    pool.query<{ actaId: number; fuente: Fuente }>(HISTORIAL, [camara, anios, id]),
+  ]);
+
+  const fuentes = [...new Map(historial.map(({ fuente }) => [fuente.url, fuente])).values()];
+  res.json({
+    camara,
+    anios,
+    legislador: rows[0],
+    bloques,
+    historial: historial.map(({ fuente: _fuente, ...voto }) => ({ ...voto, urlActaOficial: URL_ACTA_OFICIAL[camara](voto.actaId) })),
+    fuentes,
+  });
 });

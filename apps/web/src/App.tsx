@@ -1,19 +1,35 @@
 import { useEffect } from "react";
 import { usePedido, type ResumenGasto, type ResumenLeyes, type ResumenVotaciones } from "./api";
 import { OpcionesMontos } from "./componentes/OpcionesMontos";
+import { DatosPendientes } from "./componentes/DatosPendientes";
+import { Seccion } from "./componentes/Seccion";
 import { SelectorAnios } from "./componentes/SelectorAnios";
+import { SelectorCamara } from "./componentes/SelectorCamara";
+import { avisoAniosSinVotaciones, avisoCoberturaVotaciones, CAMARAS, type Camara } from "./camaras";
 import { anioActualArgentina } from "./formato";
-import { cambiarAniosDelLink, rutaDe, useAniosDelLink, usePantalla, type Pantalla } from "./navegacion";
+import {
+  cambiarAniosDelLink,
+  cambiarCamaraDelLink,
+  rutaDe,
+  useAniosDelLink,
+  useCamaraDelLink,
+  usePantalla,
+  useParametroDelLink,
+  type Pantalla,
+} from "./navegacion";
 import { Actividad } from "./secciones/Actividad";
+import { Bloques } from "./secciones/Bloques";
 import { AvisoLegal } from "./secciones/AvisoLegal";
 import { Contacto } from "./secciones/Contacto";
 import { DetalleLeyes } from "./secciones/DetalleLeyes";
 import { DetalleVotaciones } from "./secciones/DetalleVotaciones";
 import { Gasto } from "./secciones/Gasto";
+import { Legisladores } from "./secciones/Legisladores";
 import { Leyes } from "./secciones/Leyes";
 import { Portada } from "./secciones/Portada";
 import { Presentismo } from "./secciones/Presentismo";
 import { Proximamente } from "./secciones/Proximamente";
+import { Votacion } from "./secciones/Votacion";
 import { Votaciones } from "./secciones/Votaciones";
 
 const ANIO_ACTUAL = anioActualArgentina();
@@ -26,16 +42,39 @@ const MENU: { pantalla: Pantalla; nombre: string }[] = [
 ];
 
 // Del primer año con datos hasta el actual, sin huecos: un año sin datos se ve como tal, no desaparece.
-function aniosDisponibles(...conDatos: ({ anios: { anio: number }[] } | null)[]): number[] {
-  const primero = Math.min(ANIO_ACTUAL, ...conDatos.flatMap((resumen) => resumen?.anios.map((fila) => fila.anio) ?? []));
+// Los años elegidos siempre quedan en la lista, aunque la cámara elegida no tenga datos en ellos.
+function aniosDisponibles(seleccionados: number[], ...conDatos: ({ anios: { anio: number }[] } | null)[]): number[] {
+  const primero = Math.min(ANIO_ACTUAL, ...seleccionados, ...conDatos.flatMap((resumen) => resumen?.anios.map((fila) => fila.anio) ?? []));
   return Array.from({ length: ANIO_ACTUAL - primero + 1 }, (_, i) => primero + i);
+}
+
+// Mientras una cámara no tiene votaciones cargadas, se dice qué va a aparecer y de dónde sale.
+function VotacionesPendientes({ camara }: { camara: Camara }) {
+  const textos = CAMARAS[camara];
+  return (
+    <Seccion id="votaciones" titulo={`Votaciones ${textos.deLaCamara}`}>
+      <div className="pendientes">
+        <DatosPendientes
+          titulo={`Votaciones, bloques y ${textos.legisladores}`}
+          queMuestra={`Cada votación nominal ${textos.deLaCamara} con cómo votó cada bloque y cada ${textos.legislador}, la cohesión de los bloques y la ficha de cada ${textos.legislador}.`}
+          fuenteEsperada={
+            camara === "senado"
+              ? "Senado de la Nación, detalle de cada acta de votación (senado.gob.ar/votaciones), con el bloque al momento de votar."
+              : "Cámara de Diputados, Consulta de Votaciones (votaciones.hcdn.gob.ar)."
+          }
+        />
+      </div>
+    </Seccion>
+  );
 }
 
 function Tablero() {
   // Los años viven en el link; sin años válidos, el año en curso.
   const delLink = useAniosDelLink().filter((anio) => anio <= ANIO_ACTUAL);
   const seleccionados = delLink.length > 0 ? delLink : [ANIO_ACTUAL];
-  const resumen = usePedido<ResumenVotaciones>("/api/votaciones/resumen");
+  const camara = useCamaraDelLink();
+  const actaElegida = Number(useParametroDelLink("acta")) || null;
+  const resumen = usePedido<ResumenVotaciones>(`/api/votaciones/resumen?camara=${camara}`);
   const datos = resumen.estado === "listo" ? resumen.datos : null;
   const pedidoGasto = usePedido<ResumenGasto>("/api/gasto/resumen");
   const gasto = pedidoGasto.estado === "listo" ? pedidoGasto.datos : null;
@@ -46,12 +85,19 @@ function Tablero() {
   const elegirAnio = (anio: number) => cambiarAniosDelLink([anio]);
 
   const filas = datos?.anios.filter((fila) => seleccionados.includes(fila.anio)) ?? [];
-  const aniosSinDatos = seleccionados.filter((anio) => !filas.some((fila) => fila.anio === anio));
+  // Una cámara sin ninguna votación cargada se muestra como pendiente, nunca como ceros.
+  const camaraConDatos = datos !== null && datos.anios.length > 0;
+  const avisos = datos
+    ? [avisoAniosSinVotaciones(camara, datos.anios, seleccionados), avisoCoberturaVotaciones(camara, datos.anios, seleccionados)].filter(
+        (aviso): aviso is string => aviso !== null,
+      )
+    : [];
 
   return (
     <>
       <div className="filtro-anios">
-        <SelectorAnios disponibles={aniosDisponibles(datos, gasto, leyes)} seleccionados={seleccionados} anioActual={ANIO_ACTUAL} onCambio={cambiarAniosDelLink} />
+        <SelectorCamara camara={camara} onCambio={cambiarCamaraDelLink} />
+        <SelectorAnios disponibles={aniosDisponibles(seleccionados, datos, gasto, leyes)} seleccionados={seleccionados} anioActual={ANIO_ACTUAL} onCambio={cambiarAniosDelLink} />
         <OpcionesMontos />
       </div>
       {[resumen, pedidoGasto, pedidoLeyes].some((pedido) => pedido.estado === "error") && (
@@ -59,7 +105,8 @@ function Tablero() {
       )}
       <Portada
         anios={seleccionados}
-        filas={filas}
+        camara={camara}
+        filas={datos && !camaraConDatos ? null : filas}
         gasto={gastoSeleccionado}
         primerAnioGasto={primerAnioGasto}
         leyes={leyes?.anios.filter((fila) => seleccionados.includes(fila.anio)) ?? []}
@@ -75,24 +122,32 @@ function Tablero() {
           gasto={gastoSeleccionado}
           primerAnioGasto={primerAnioGasto}
           votaciones={filas}
+          camara={camara}
           pesosConstantesDe={gasto?.pesosConstantesDe ?? null}
           anios={seleccionados}
           onElegirAnio={elegirAnio}
         />
       )}
-      {datos && (
-        <Votaciones
-          filas={filas}
-          aniosSinDatos={aniosSinDatos}
-          aclaracion={datos.aclaracion}
-          variosAnios={seleccionados.length > 1}
-          onElegirAnio={elegirAnio}
-        />
+      {datos && !camaraConDatos && <VotacionesPendientes camara={camara} />}
+      {camaraConDatos && (
+        <>
+          <Votaciones
+            filas={filas}
+            camara={camara}
+            avisos={avisos}
+            aclaracion={datos.aclaracion}
+            variosAnios={seleccionados.length > 1}
+            onElegirAnio={elegirAnio}
+          />
+          <Bloques camara={camara} anios={seleccionados} />
+          <Legisladores camara={camara} anios={seleccionados} />
+          <Actividad camara={camara} anios={seleccionados} />
+          <Presentismo camara={camara} anios={seleccionados} />
+        </>
       )}
-      <Actividad anios={seleccionados} />
-      <Presentismo anios={seleccionados} />
       <DetalleLeyes anios={seleccionados} />
-      <DetalleVotaciones anios={seleccionados} />
+      {camaraConDatos && <DetalleVotaciones camara={camara} anios={seleccionados} />}
+      {actaElegida !== null && <Votacion key={`${camara}-${actaElegida}`} camara={camara} actaId={actaElegida} />}
     </>
   );
 }

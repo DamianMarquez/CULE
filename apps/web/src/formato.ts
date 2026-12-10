@@ -41,3 +41,10 @@ export function describirAnios(anios: number[]): string {
   if (consecutivos) return `${anios[0]}–${anios[anios.length - 1]}`;
   return `${anios.slice(0, -1).join(", ")} y ${anios[anios.length - 1]}`;
 }
+
+// Valor del medio: no se mueve por unos pocos casos extremos, como un promedio.
+export const mediana = (valores: number[]) => {
+  const orden = [...valores].sort((a, b) => a - b);
+  const medio = Math.floor(orden.length / 2);
+  return orden.length % 2 ? orden[medio] : (orden[medio - 1] + orden[medio]) / 2;
+};
