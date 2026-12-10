@@ -13,18 +13,23 @@ Las actas de años cerrados no cambian: se guardan en apps/ingesta/.cache/hcdn_a
 Uso:
   python apps/ingesta/cargar_votaciones_diputados.py                    # año en curso
   python apps/ingesta/cargar_votaciones_diputados.py --anios 2024 2025  # esos años
-  python apps/ingesta/cargar_votaciones_diputados.py --desde 2011       # de 2011 a hoy (la carga completa)
+  python apps/ingesta/cargar_votaciones_diputados.py --desde 1993       # todo el índice, de 1993 a hoy
   python apps/ingesta/cargar_votaciones_diputados.py --desde 2011 --sin-guardar  # solo baja y muestra el resumen
+  python apps/ingesta/cargar_votaciones_diputados.py --desde 1993 --rehacer      # vuelve a cargar años ya terminados
+
+Guarda año por año, cada uno en su propia transacción, y anota los terminados en
+apps/ingesta/.cache/votaciones_diputados_progreso.json. Si se corta, la próxima corrida saltea los años cerrados que
+ya estaban guardados y sigue con el resto. El año en curso se vuelve a cargar siempre.
 
 Requiere la variable DATABASE_URL (cadena de conexión de Postgres de Supabase, usuario postgres).
 """
 
 import argparse
+import json
 import os
 import re
 import time
 import unicodedata
-from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -38,6 +43,8 @@ import requests
 ZONA_AR = ZoneInfo("America/Argentina/Buenos_Aires")
 SITIO = "https://votaciones.hcdn.gob.ar"
 CACHE = Path(__file__).parent / ".cache" / "hcdn_actas"
+# Años ya guardados en la base, con fecha y totales: una corrida cortada sigue desde el año que faltaba.
+PROGRESO = Path(__file__).parent / ".cache" / "votaciones_diputados_progreso.json"
 USER_AGENT = {"User-Agent": "cule-ar-cargador"}
 # Pocos pedidos a la vez y una pausa entre cada uno, para no cargar el sitio de la Cámara.
 PEDIDOS_EN_PARALELO = 3
@@ -191,19 +198,29 @@ def leer_detalle(sesion: requests.Session, acta: Acta) -> DetalleActa:
     return detalle
 
 
-def mostrar_resumen(detalles: dict[int, tuple[Acta, DetalleActa]]) -> None:
-    por_anio = Counter(acta.fecha_hora.year for acta, _ in detalles.values())
-    sin_votos = [acta.acta_id for acta, detalle in detalles.values() if not detalle.votos]
-    bloques = Counter(b for _, d in detalles.values() for _, _, b, _ in d.votos)
-    nombres = {clave(n) for _, d in detalles.values() for n, *_ in d.votos}
-    print("Votaciones por año:", dict(sorted(por_anio.items())))
-    print(f"Diputados distintos: {len(nombres)}. Bloques distintos: {len(bloques)}")
-    if sin_votos:
-        print(f"Actas sin votos por diputado (se cargan igual, con sus totales): {sin_votos}")
+def resumir(anio: int, detalles: dict[int, tuple[Acta, DetalleActa]]) -> str:
+    votos = sum(len(d.votos) for _, d in detalles.values())
+    bloques = {b for _, d in detalles.values() for _, _, b, _ in d.votos}
+    sin_votos = [acta.acta_id for acta, d in detalles.values() if not d.votos]
+    texto = f"{anio}: {len(detalles)} votaciones, {votos} votos, {len(bloques)} bloques"
+    return texto + (f" (actas sin votos por diputado: {sin_votos})" if sin_votos else "")
 
 
-def guardar(conexion: psycopg.Connection, detalles: dict[int, tuple[Acta, DetalleActa]]) -> None:
+def leer_progreso() -> dict[str, dict]:
+    return json.loads(PROGRESO.read_text(encoding="utf-8")) if PROGRESO.exists() else {}
+
+
+def anotar_progreso(progreso: dict[str, dict], anio: int, resumen: str) -> None:
+    progreso[str(anio)] = {"guardado": datetime.now(ZONA_AR).isoformat(timespec="seconds"), "resumen": resumen}
+    PROGRESO.parent.mkdir(parents=True, exist_ok=True)
+    PROGRESO.write_text(json.dumps(progreso, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+
+
+def guardar(conexion: psycopg.Connection, detalles: dict[int, tuple[Acta, DetalleActa]]) -> int:
+    """Guarda un año en una sola transacción: si se corta, ese año queda como estaba."""
     with conexion.cursor() as cur:
+        # El pooler de Supabase corta las consultas largas; un año entero de votos puede tardar más.
+        cur.execute("set local statement_timeout = '15min'")
         fuente_id = cur.execute(
             """
             insert into fuente (codigo, nombre, organismo, url, es_oficial)
@@ -290,14 +307,19 @@ def guardar(conexion: psycopg.Connection, detalles: dict[int, tuple[Acta, Detall
              where camara = 'diputados' and not exists (select 1 from voto v where v.legislador_id = l.id)
             """
         ).rowcount
-        # Votaciones que esta fuente no trae (no están en el índice): quedan con su fuente anterior.
-        de_otras_fuentes = cur.execute(
-            "select count(*) from votacion where camara = 'diputados' and fuente_id <> %s", (fuente_id,)
-        ).fetchone()[0]
     conexion.commit()
-    total_votos = sum(len(d.votos) for _, d in detalles.values())
-    print(f"Guardadas {len(detalles)} votaciones y {total_votos} votos. Diputados sin votos borrados: {borrados}")
-    print(f"Votaciones de Diputados que siguen con otra fuente: {de_otras_fuentes}")
+    return borrados
+
+
+def contar_de_otras_fuentes(conexion: psycopg.Connection) -> int:
+    """Votaciones que esta fuente no trae (no están en su índice): quedan con su fuente anterior."""
+    return conexion.execute(
+        """
+        select count(*) from votacion v join fuente f on f.id = v.fuente_id
+         where v.camara = 'diputados' and f.codigo <> %s
+        """,
+        (FUENTE[0],),
+    ).fetchone()[0]
 
 
 def main() -> None:
@@ -306,23 +328,39 @@ def main() -> None:
     anios.add_argument("--anios", type=int, nargs="+", help="años a cargar (por defecto, el año en curso)")
     anios.add_argument("--desde", type=int, help="cargar desde ese año hasta hoy")
     parser.add_argument("--sin-guardar", action="store_true", help="solo bajar y mostrar el resumen")
+    parser.add_argument("--rehacer", action="store_true", help="volver a cargar también los años ya terminados")
     args = parser.parse_args()
 
     hoy = date.today().year
     pedidos = set(range(args.desde, hoy + 1)) if args.desde else set(args.anios or [hoy])
+    progreso = leer_progreso()
+    # El año en curso siempre se vuelve a cargar: suma votaciones nuevas.
+    hechos = {int(a) for a in progreso if int(a) < hoy} if not (args.rehacer or args.sin_guardar) else set()
+    for anio in sorted(pedidos & hechos):
+        print(f"{anio}: ya estaba guardado el {progreso[str(anio)]['guardado']}, lo salteo (--rehacer para cargarlo igual)")
 
     with requests.Session() as sesion:
-        actas = leer_indice(sesion, pedidos)
-        print(f"{len(actas)} votaciones nominales en el índice para {sorted(pedidos)}. Bajando el detalle...")
-        with ThreadPoolExecutor(PEDIDOS_EN_PARALELO) as hilos:
-            leidos = hilos.map(lambda acta: (acta, leer_detalle(sesion, acta)), actas)
-            detalles = {acta.acta_id: (acta, detalle) for acta, detalle in leidos}
-
-    mostrar_resumen(detalles)
-    if args.sin_guardar:
-        return
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conexion:
-        guardar(conexion, detalles)
+        actas = leer_indice(sesion, pedidos - hechos)
+        conexion = None if args.sin_guardar else psycopg.connect(os.environ["DATABASE_URL"])
+        try:
+            for anio in sorted(pedidos - hechos):
+                del_anio = [acta for acta in actas if acta.fecha_hora.year == anio]
+                print(f"{anio}: bajando {len(del_anio)} actas...", flush=True)
+                with ThreadPoolExecutor(PEDIDOS_EN_PARALELO) as hilos:
+                    leidos = hilos.map(lambda acta: (acta, leer_detalle(sesion, acta)), del_anio)
+                    detalles = {acta.acta_id: (acta, detalle) for acta, detalle in leidos}
+                resumen = resumir(anio, detalles)
+                if conexion is None:
+                    print(f"  {resumen}")
+                    continue
+                borrados = guardar(conexion, detalles)
+                anotar_progreso(progreso, anio, resumen)
+                print(f"  guardado: {resumen}. Diputados sin votos borrados: {borrados}", flush=True)
+            if conexion is not None:
+                print(f"Votaciones de Diputados que siguen con otra fuente: {contar_de_otras_fuentes(conexion)}")
+        finally:
+            if conexion is not None:
+                conexion.close()
 
 
 if __name__ == "__main__":
