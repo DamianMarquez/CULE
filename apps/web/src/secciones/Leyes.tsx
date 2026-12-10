@@ -1,4 +1,5 @@
 import type { GastoAnio, ResumenAnio, ResumenLeyes, ResumenLeyesAnio } from "../api";
+import { avisoSinGasto } from "../componentes/coberturaGasto";
 import { GraficoPorAnio } from "../componentes/GraficoPorAnio";
 import { useMontos } from "../componentes/montos";
 import { NumeroGrande } from "../componentes/NumeroGrande";
@@ -8,6 +9,7 @@ import { formatearMontoCorto, formatearNumero } from "../formato";
 interface Props {
   leyes: ResumenLeyes;
   gasto: GastoAnio[];
+  primerAnioGasto: number | null;
   votaciones: ResumenAnio[];
   pesosConstantesDe: { anio: number } | null;
   anios: number[];
@@ -60,7 +62,7 @@ function armarFilas({ leyes, gasto, votaciones, anios }: Props): FilaCosto[] {
     });
 }
 
-function DesgloseAnio({ fila }: { fila: FilaCosto }) {
+function DesgloseAnio({ fila, conGasto }: { fila: FilaCosto; conGasto: boolean }) {
   const { formatoDe } = useMontos();
   const promedio = fila.leyes - fila.sinConteo === 0 ? 0 : fila.articulos / (fila.leyes - fila.sinConteo);
   return (
@@ -81,14 +83,15 @@ function DesgloseAnio({ fila }: { fila: FilaCosto }) {
           );
         })}
       </div>
-      {fila.gastoCongreso === null && <p className="aviso">Sin gasto ajustado por inflación para {fila.anio}: no calculamos el costo.</p>}
+      {conGasto && fila.gastoCongreso === null && <p className="aviso">Sin gasto ajustado por inflación para {fila.anio}: no calculamos el costo.</p>}
     </>
   );
 }
 
 // Leyes del año, sus artículos y lo que cuesta cada una: el cruce de plata contra resultados.
 export function Leyes(props: Props) {
-  const { leyes, anios, pesosConstantesDe, onElegirAnio } = props;
+  const { leyes, anios, primerAnioGasto, pesosConstantesDe, onElegirAnio } = props;
+  const sinGasto = avisoSinGasto(anios, primerAnioGasto);
   const { formatoDe } = useMontos();
   const filas = armarFilas(props);
   const aniosSinLeyes = anios.filter((anio) => !filas.some((fila) => fila.anio === anio));
@@ -114,6 +117,7 @@ export function Leyes(props: Props) {
       }
       fuentes={leyes.fuentes}
     >
+      {sinGasto && <p className="aviso">{sinGasto} Por eso no calculamos el costo por ley de esos años.</p>}
       {aniosSinLeyes.length > 0 && <p className="aviso">Sin leyes cargadas para {aniosSinLeyes.join(", ")}.</p>}
       {anios.length > 1 ? (
         <div className="graficos">
@@ -142,7 +146,7 @@ export function Leyes(props: Props) {
           ))}
         </div>
       ) : (
-        filas.map((fila) => <DesgloseAnio key={fila.anio} fila={fila} />)
+        filas.map((fila) => <DesgloseAnio key={fila.anio} fila={fila} conGasto={primerAnioGasto !== null && fila.anio >= primerAnioGasto} />)
       )}
       {sinPublicar.length > 0 && (
         <p className="nota">

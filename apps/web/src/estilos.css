@@ -184,3 +184,32 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 .desplegable { margin-top: 16px; font-size: 0.875rem; }
 .desplegable summary { cursor: pointer; color: var(--acento); }
 .desplegable .tabla { margin-top: 8px; }
+
+/* Formulario de contacto */
+.formulario { display: flex; flex-direction: column; gap: 16px; margin-top: 24px; }
+.formulario label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 0.9375rem; }
+.formulario label .nota { font-weight: 400; margin: 0; }
+.formulario__fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.formulario input, .formulario select, .formulario textarea {
+  font: inherit;
+  font-weight: 400;
+  padding: 8px 10px;
+  border: 1px solid var(--grilla);
+  border-radius: 8px;
+  background: var(--superficie);
+  color: var(--texto);
+}
+.formulario textarea { resize: vertical; }
+.formulario input:focus-visible, .formulario select:focus-visible, .formulario textarea:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+.formulario__trampa { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.boton {
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--acento);
+  color: var(--superficie);
+  cursor: pointer;
+}
+.boton:disabled { opacity: 0.6; cursor: progress; }

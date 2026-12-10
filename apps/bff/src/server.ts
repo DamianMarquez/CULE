@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler } from "express";
 import path from "node:path";
+import { contactoRouter } from "./contacto.js";
 import { FALTA_DATABASE_URL, pool } from "./db.js";
 import { gastoRouter } from "./gasto.js";
 import { leyesRouter } from "./leyes.js";
@@ -7,6 +8,8 @@ import { votacionesRouter } from "./votaciones.js";
 
 const app = express();
 app.disable("x-powered-by");
+// El hosting pone un proxy adelante: la IP real llega en X-Forwarded-For (se usa para limitar el spam del contacto).
+app.set("trust proxy", 1);
 
 app.get("/api/salud", async (_req, res) => {
   if (FALTA_DATABASE_URL) {
@@ -20,6 +23,7 @@ app.get("/api/salud", async (_req, res) => {
 app.use("/api/votaciones", votacionesRouter);
 app.use("/api/gasto", gastoRouter);
 app.use("/api/leyes", leyesRouter);
+app.use("/api/contacto", express.json({ limit: "20kb" }), contactoRouter);
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "No existe" });
 });

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 // Pantallas del sitio, con rutas por hash (#/proximamente) para servir todo como archivos estáticos.
 // El tablero guarda los años elegidos en el link (#/?anios=2024,2025), así se puede compartir la vista exacta.
-const PANTALLAS = ["tablero", "proximamente", "aviso-legal"] as const;
+const PANTALLAS = ["tablero", "proximamente", "contacto", "aviso-legal"] as const;
 export type Pantalla = (typeof PANTALLAS)[number];
 
 export const rutaDe = (pantalla: Pantalla) => (pantalla === "tablero" ? "#/" : `#/${pantalla}`);
@@ -18,6 +18,13 @@ function suscribir(avisar: () => void) {
 }
 
 const hashActual = () => window.location.hash;
+
+// Última vista antes de ir a Contacto (con los años elegidos), para saber de qué dato nos escriben.
+let vistaAnterior = "";
+window.addEventListener("hashchange", (evento) => {
+  if (!evento.oldURL.includes(rutaDe("contacto"))) vistaAnterior = evento.oldURL;
+});
+export const leerVistaAnterior = () => vistaAnterior;
 
 export function usePantalla(): Pantalla {
   const { ruta } = partesDelHash(useSyncExternalStore(suscribir, hashActual));

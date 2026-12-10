@@ -6,6 +6,7 @@ import { anioActualArgentina } from "./formato";
 import { cambiarAniosDelLink, rutaDe, useAniosDelLink, usePantalla, type Pantalla } from "./navegacion";
 import { Actividad } from "./secciones/Actividad";
 import { AvisoLegal } from "./secciones/AvisoLegal";
+import { Contacto } from "./secciones/Contacto";
 import { DetalleLeyes } from "./secciones/DetalleLeyes";
 import { DetalleVotaciones } from "./secciones/DetalleVotaciones";
 import { Gasto } from "./secciones/Gasto";
@@ -20,6 +21,7 @@ const ANIO_ACTUAL = anioActualArgentina();
 const MENU: { pantalla: Pantalla; nombre: string }[] = [
   { pantalla: "tablero", nombre: "Tablero" },
   { pantalla: "proximamente", nombre: "Próximamente" },
+  { pantalla: "contacto", nombre: "Contacto" },
   { pantalla: "aviso-legal", nombre: "Aviso legal" },
 ];
 
@@ -38,6 +40,7 @@ function Tablero() {
   const pedidoGasto = usePedido<ResumenGasto>("/api/gasto/resumen");
   const gasto = pedidoGasto.estado === "listo" ? pedidoGasto.datos : null;
   const gastoSeleccionado = gasto?.anios.filter((fila) => seleccionados.includes(fila.anio)) ?? [];
+  const primerAnioGasto = gasto?.anios[0]?.anio ?? null;
   const pedidoLeyes = usePedido<ResumenLeyes>("/api/leyes/resumen");
   const leyes = pedidoLeyes.estado === "listo" ? pedidoLeyes.datos : null;
   const elegirAnio = (anio: number) => cambiarAniosDelLink([anio]);
@@ -58,6 +61,7 @@ function Tablero() {
         anios={seleccionados}
         filas={filas}
         gasto={gastoSeleccionado}
+        primerAnioGasto={primerAnioGasto}
         leyes={leyes?.anios.filter((fila) => seleccionados.includes(fila.anio)) ?? []}
         fuentesLeyes={leyes?.fuentes ?? []}
         fuentesGasto={gasto?.fuentes ?? []}
@@ -69,6 +73,7 @@ function Tablero() {
         <Leyes
           leyes={leyes}
           gasto={gastoSeleccionado}
+          primerAnioGasto={primerAnioGasto}
           votaciones={filas}
           pesosConstantesDe={gasto?.pesosConstantesDe ?? null}
           anios={seleccionados}
@@ -114,6 +119,7 @@ export function App() {
       <main>
         {pantalla === "tablero" && <Tablero />}
         {pantalla === "proximamente" && <Proximamente />}
+        {pantalla === "contacto" && <Contacto />}
         {pantalla === "aviso-legal" && <AvisoLegal />}
       </main>
 
