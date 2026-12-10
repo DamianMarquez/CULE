@@ -24,52 +24,42 @@ ya estaban guardados y sigue con el resto. El año en curso se vuelve a cargar s
 Requiere la variable DATABASE_URL (cadena de conexión de Postgres de Supabase, usuario postgres).
 """
 
-import argparse
-import json
-import os
-import re
 import time
-import unicodedata
-from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
+from functools import cache
 from html.parser import HTMLParser
-from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import psycopg
 import requests
 
-ZONA_AR = ZoneInfo("America/Argentina/Buenos_Aires")
+from votaciones_comun import (
+    CACHE,
+    USER_AGENT,
+    ZONA_AR,
+    Fuente,
+    Progreso,
+    Votacion,
+    cargar_anios,
+    es_anio_cerrado,
+    es_banca_vacante,
+    leer_argumentos,
+    revisar_repetidos,
+    traducir_voto,
+)
+
 SITIO = "https://votaciones.hcdn.gob.ar"
-CACHE = Path(__file__).parent / ".cache" / "hcdn_actas"
-# Años ya guardados en la base, con fecha y totales: una corrida cortada sigue desde el año que faltaba.
-PROGRESO = Path(__file__).parent / ".cache" / "votaciones_diputados_progreso.json"
-USER_AGENT = {"User-Agent": "cule-ar-cargador"}
+CACHE_ACTAS = CACHE / "hcdn_actas"
+PROGRESO = CACHE / "votaciones_diputados_progreso.json"
 # Pocos pedidos a la vez y una pausa entre cada uno, para no cargar el sitio de la Cámara.
 PEDIDOS_EN_PARALELO = 3
 PAUSA_SEGUNDOS = 0.3
 
-FUENTE = (
-    "hcdn_consulta_votaciones",
-    "HCDN · Consulta de Votaciones (actas nominales)",
-    "HCDN",
-    SITIO,
-    True,
-)
+FUENTE = Fuente("hcdn_consulta_votaciones", "HCDN · Consulta de Votaciones (actas nominales)", "HCDN", SITIO)
 
 # Códigos de resultado del índice (los mismos que usa el sitio). El empate queda sin resultado.
 RESULTADOS = {0: "afirmativo", 1: "negativo"}
-VACANTES = ("no incorporado", "pendiente de incorporacion", "legislador a designar")
-VOTOS = {
-    "AFIRMATIVO": "afirmativo",
-    "NEGATIVO": "negativo",
-    "ABSTENCION": "abstencion",
-    "AUSENTE": "ausente",
-    "PRESIDENTE": "presidente",
-    "SIN VOTAR": "sin_votar",
-}
 
 
 @dataclass
@@ -143,18 +133,6 @@ class DetalleActa(HTMLParser):
         self._texto.append(data)
 
 
-def clave(texto: str) -> str:
-    """Minúsculas, sin tildes ni signos, espacios simples. Une 'Pérez, Juan' con 'PEREZ, JUAN'."""
-    sin_tildes = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
-    return " ".join(re.sub(r"[^a-z ]", " ", sin_tildes.lower()).split())
-
-
-def es_banca_vacante(nombre: str) -> bool:
-    """Bancas sin diputado: ',', 'DIP, PENDIENTE DE INCORPORACION', '. NO INCORPORADO, Legislador 1' o
-    'LEGISLADOR, A DESIGNAR' (este último aparece varias veces en la misma acta, una por banca)."""
-    nombre_clave = clave(nombre)
-    return not nombre_clave or any(marca in nombre_clave for marca in VACANTES)
-
 
 def bajar(sesion: requests.Session, ruta: str) -> requests.Response:
     respuesta = sesion.get(f"{SITIO}{ruta}", timeout=60, headers=USER_AGENT)
@@ -162,12 +140,14 @@ def bajar(sesion: requests.Session, ruta: str) -> requests.Response:
     return respuesta
 
 
-def leer_indice(sesion: requests.Session, anios: set[int]) -> list[Acta]:
+@cache
+def leer_indice(sesion: requests.Session) -> list[Acta]:
+    """Todas las votaciones nominales del índice (se baja una sola vez por corrida)."""
     actas = []
     for a in bajar(sesion, "/datos/listado.json").json()["actas"]:
         fecha_hora = datetime.fromisoformat(a["fecha"]).replace(tzinfo=ZONA_AR)
         # Las votaciones "Por Signos" no tienen el voto de cada diputado.
-        if a["tipo"] != "Votación Nominal" or fecha_hora.year not in anios:
+        if a["tipo"] != "Votación Nominal":
             continue
         actas.append(
             Acta(
@@ -183,190 +163,66 @@ def leer_indice(sesion: requests.Session, anios: set[int]) -> list[Acta]:
     return actas
 
 
-def leer_detalle(sesion: requests.Session, acta: Acta) -> DetalleActa:
-    archivo = CACHE / f"{acta.acta_id}.html"
+def leer_detalle(sesion: requests.Session, acta: Acta) -> Votacion:
+    archivo = CACHE_ACTAS / f"{acta.acta_id}.html"
     if archivo.exists():
         html = archivo.read_text(encoding="utf-8")
     else:
         time.sleep(PAUSA_SEGUNDOS)
         html = bajar(sesion, f"/votacion/{acta.acta_id}").text
-        if acta.fecha_hora.year < date.today().year:
-            CACHE.mkdir(parents=True, exist_ok=True)
+        if es_anio_cerrado(acta.fecha_hora.date()):
+            CACHE_ACTAS.mkdir(parents=True, exist_ok=True)
             archivo.write_text(html, encoding="utf-8")
     detalle = DetalleActa()
     detalle.feed(html)
-    desconocidos = {voto for _, voto, _, _ in detalle.votos} - VOTOS.keys()
-    if desconocidos:
-        raise ValueError(f"acta {acta.acta_id}: votos que no conozco {desconocidos}")
-    repetidos = [n for n, cant in Counter(clave(n) for n, *_ in detalle.votos).items() if cant > 1]
-    if repetidos:
-        raise ValueError(f"acta {acta.acta_id}: nombres repetidos {repetidos} (¿otra forma de banca vacante?)")
-    return detalle
+    revisar_repetidos(acta.acta_id, [nombre for nombre, *_ in detalle.votos])
+    tipo_mayoria, _, base_mayoria = (detalle.mayoria or "").partition(" - ")
+    return Votacion(
+        acta_id=acta.acta_id,
+        periodo=acta.periodo,
+        reunion=acta.reunion,
+        tipo_sesion=None,  # esta fuente no lo trae
+        numero=acta.numero,
+        fecha_hora=acta.fecha_hora,
+        titulo=acta.titulo,
+        resultado=acta.resultado,
+        tipo_mayoria=tipo_mayoria or None,
+        base_mayoria=base_mayoria or None,
+        presidente=detalle.presidente,
+        afirmativos=detalle.totales["AFIRMATIVOS"],
+        negativos=detalle.totales["NEGATIVOS"],
+        abstenciones=detalle.totales["ABSTENCIONES"],
+        ausentes=detalle.totales["AUSENTES"],
+        votos=[
+            (nombre, traducir_voto(acta.acta_id, voto), bloque or None, provincia or None)
+            for nombre, voto, bloque, provincia in detalle.votos
+        ],
+    )
 
 
-def resumir(anio: int, detalles: dict[int, tuple[Acta, DetalleActa]]) -> str:
-    votos = sum(len(d.votos) for _, d in detalles.values())
-    bloques = {b for _, d in detalles.values() for _, _, b, _ in d.votos}
-    sin_votos = [acta.acta_id for acta, d in detalles.values() if not d.votos]
-    texto = f"{anio}: {len(detalles)} votaciones, {votos} votos, {len(bloques)} bloques"
-    return texto + (f" (actas sin votos por diputado: {sin_votos})" if sin_votos else "")
-
-
-def leer_progreso() -> dict[str, dict]:
-    return json.loads(PROGRESO.read_text(encoding="utf-8")) if PROGRESO.exists() else {}
-
-
-def anotar_progreso(progreso: dict[str, dict], anio: int, resumen: str) -> None:
-    progreso[str(anio)] = {"guardado": datetime.now(ZONA_AR).isoformat(timespec="seconds"), "resumen": resumen}
-    PROGRESO.parent.mkdir(parents=True, exist_ok=True)
-    PROGRESO.write_text(json.dumps(progreso, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
-
-
-def guardar(conexion: psycopg.Connection, detalles: dict[int, tuple[Acta, DetalleActa]]) -> int:
-    """Guarda un año en una sola transacción: si se corta, ese año queda como estaba."""
-    with conexion.cursor() as cur:
-        # El pooler de Supabase corta las consultas largas; un año entero de votos puede tardar más.
-        cur.execute("set local statement_timeout = '15min'")
-        fuente_id = cur.execute(
-            """
-            insert into fuente (codigo, nombre, organismo, url, es_oficial)
-            values (%s, %s, %s, %s, %s)
-            on conflict (codigo) do update set descargado_en = now()
-            returning id
-            """,
-            FUENTE,
-        ).fetchone()[0]
-
-        # Una reunión puede pasar la medianoche: la fecha de la sesión es la de su primera votación.
-        # El tipo de período y de sesión no está en esta fuente: se conserva el que ya hubiera.
-        primeras = {}
-        for acta, _ in sorted(detalles.values(), key=lambda par: par[0].fecha_hora, reverse=True):
-            primeras[(acta.periodo, acta.reunion)] = acta.fecha_hora.date()
-        cur.executemany(
-            """
-            insert into sesion (camara, periodo, reunion, fecha, fuente_id)
-            values ('diputados', %s, %s, %s, %s)
-            on conflict (camara, periodo, reunion) do update set fecha = excluded.fecha, fuente_id = excluded.fuente_id
-            """,
-            [(p, r, f, fuente_id) for (p, r), f in primeras.items()],
-        )
-        sesion_ids = {
-            (p, r): i for i, p, r in cur.execute("select id, periodo, reunion from sesion where camara = 'diputados'")
-        }
-
-        nombres = {clave(n): n for _, d in detalles.values() for n, *_ in d.votos}
-        cur.executemany(
-            """
-            insert into legislador (camara, nombre, nombre_clave) values ('diputados', %s, %s)
-            on conflict (camara, nombre_clave) do nothing
-            """,
-            [(n, c) for c, n in nombres.items()],
-        )
-        legislador_ids = dict(cur.execute("select nombre_clave, id from legislador where camara = 'diputados'"))
-
-        filas = []
-        for acta, d in detalles.values():
-            tipo_mayoria, _, base_mayoria = (d.mayoria or "").partition(" - ")
-            filas.append(
-                (acta.acta_id, sesion_ids[(acta.periodo, acta.reunion)], acta.numero, acta.fecha_hora, acta.titulo,
-                 acta.resultado, tipo_mayoria or None, base_mayoria or None, d.presidente,
-                 d.totales["AFIRMATIVOS"], d.totales["NEGATIVOS"], d.totales["ABSTENCIONES"], d.totales["AUSENTES"],
-                 fuente_id)
-            )
-        cur.executemany(
-            """
-            insert into votacion (camara, acta_id, sesion_id, numero, fecha_hora, titulo, resultado,
-                                  tipo_mayoria, base_mayoria, presidente,
-                                  afirmativos, negativos, abstenciones, ausentes, fuente_id)
-            values ('diputados', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            on conflict (camara, acta_id) do update set
-              sesion_id = excluded.sesion_id, numero = excluded.numero, fecha_hora = excluded.fecha_hora,
-              titulo = excluded.titulo, resultado = excluded.resultado,
-              tipo_mayoria = excluded.tipo_mayoria, base_mayoria = excluded.base_mayoria,
-              presidente = excluded.presidente,
-              afirmativos = excluded.afirmativos, negativos = excluded.negativos,
-              abstenciones = excluded.abstenciones, ausentes = excluded.ausentes,
-              fuente_id = excluded.fuente_id
-            """,
-            filas,
-        )
-        votacion_ids = dict(
-            cur.execute(
-                "select acta_id, id from votacion where camara = 'diputados' and acta_id = any(%s)",
-                (list(detalles),),
-            ).fetchall()
-        )
-
-        # Los votos de cada acta se reemplazan enteros: así no quedan los de nombres viejos de otras fuentes.
-        cur.execute("delete from voto where votacion_id = any(%s)", (list(votacion_ids.values()),))
-        with cur.copy("copy voto (votacion_id, legislador_id, voto, bloque, distrito) from stdin") as copia:
-            for acta, d in detalles.values():
-                for nombre, voto, bloque, provincia in d.votos:
-                    copia.write_row(
-                        (votacion_ids[acta.acta_id], legislador_ids[clave(nombre)], VOTOS[voto],
-                         bloque or None, provincia or None)
-                    )
-
-        borrados = cur.execute(
-            """
-            delete from legislador l
-             where camara = 'diputados' and not exists (select 1 from voto v where v.legislador_id = l.id)
-            """
-        ).rowcount
-    conexion.commit()
-    return borrados
-
-
-def contar_de_otras_fuentes(conexion: psycopg.Connection) -> int:
+def contar_de_otras_fuentes(conexion: psycopg.Connection) -> str:
     """Votaciones que esta fuente no trae (no están en su índice): quedan con su fuente anterior."""
-    return conexion.execute(
+    cantidad = conexion.execute(
         """
         select count(*) from votacion v join fuente f on f.id = v.fuente_id
          where v.camara = 'diputados' and f.codigo <> %s
         """,
-        (FUENTE[0],),
+        (FUENTE.codigo,),
     ).fetchone()[0]
+    return f"Votaciones de Diputados que siguen con otra fuente: {cantidad}"
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    anios = parser.add_mutually_exclusive_group()
-    anios.add_argument("--anios", type=int, nargs="+", help="años a cargar (por defecto, el año en curso)")
-    anios.add_argument("--desde", type=int, help="cargar desde ese año hasta hoy")
-    parser.add_argument("--sin-guardar", action="store_true", help="solo bajar y mostrar el resumen")
-    parser.add_argument("--rehacer", action="store_true", help="volver a cargar también los años ya terminados")
-    args = parser.parse_args()
-
-    hoy = date.today().year
-    pedidos = set(range(args.desde, hoy + 1)) if args.desde else set(args.anios or [hoy])
-    progreso = leer_progreso()
-    # El año en curso siempre se vuelve a cargar: suma votaciones nuevas.
-    hechos = {int(a) for a in progreso if int(a) < hoy} if not (args.rehacer or args.sin_guardar) else set()
-    for anio in sorted(pedidos & hechos):
-        print(f"{anio}: ya estaba guardado el {progreso[str(anio)]['guardado']}, lo salteo (--rehacer para cargarlo igual)")
-
+    args = leer_argumentos(__doc__)
     with requests.Session() as sesion:
-        actas = leer_indice(sesion, pedidos - hechos)
-        conexion = None if args.sin_guardar else psycopg.connect(os.environ["DATABASE_URL"])
-        try:
-            for anio in sorted(pedidos - hechos):
-                del_anio = [acta for acta in actas if acta.fecha_hora.year == anio]
-                print(f"{anio}: bajando {len(del_anio)} actas...", flush=True)
-                with ThreadPoolExecutor(PEDIDOS_EN_PARALELO) as hilos:
-                    leidos = hilos.map(lambda acta: (acta, leer_detalle(sesion, acta)), del_anio)
-                    detalles = {acta.acta_id: (acta, detalle) for acta, detalle in leidos}
-                resumen = resumir(anio, detalles)
-                if conexion is None:
-                    print(f"  {resumen}")
-                    continue
-                borrados = guardar(conexion, detalles)
-                anotar_progreso(progreso, anio, resumen)
-                print(f"  guardado: {resumen}. Diputados sin votos borrados: {borrados}", flush=True)
-            if conexion is not None:
-                print(f"Votaciones de Diputados que siguen con otra fuente: {contar_de_otras_fuentes(conexion)}")
-        finally:
-            if conexion is not None:
-                conexion.close()
+
+        def votaciones_del_anio(anio: int) -> list[Votacion]:
+            actas = [acta for acta in leer_indice(sesion) if acta.fecha_hora.year == anio]
+            print(f"{anio}: bajando {len(actas)} actas...", flush=True)
+            with ThreadPoolExecutor(PEDIDOS_EN_PARALELO) as hilos:
+                return list(hilos.map(lambda acta: leer_detalle(sesion, acta), actas))
+
+        cargar_anios(args, Progreso(PROGRESO), "diputados", FUENTE, votaciones_del_anio, contar_de_otras_fuentes)
 
 
 if __name__ == "__main__":
