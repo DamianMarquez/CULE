@@ -238,7 +238,8 @@ def leer_detalle(sesion: requests.Session, acta_id: int, numero: int, fecha: dat
         if len(celdas) != 5 or clave(celdas[1]) == "senador" or es_banca_vacante(celdas[1]):
             continue
         _, nombre, bloque, provincia, voto = celdas
-        votos.append((nombre, traducir_voto(acta_id, voto), bloque or None, provincia or None))
+        # Voto vacío: el senador figura en el acta pero no entra en ningún total (ej. acta 2326, Menem): no votó.
+        votos.append((nombre, traducir_voto(acta_id, voto or "SIN VOTAR"), bloque or None, provincia or None))
     revisar_repetidos(acta_id, [nombre for nombre, *_ in votos])
 
     return Votacion(
