@@ -6,8 +6,9 @@ import { GraficoPorAnio } from "../componentes/GraficoPorAnio";
 import { useMontos } from "../componentes/montos";
 import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
+import { aniosAntesDelGasto, explicarCoberturaGasto } from "../componentes/coberturaGasto";
 import { armarVistas, type IdVista, type Vista } from "../componentes/vistasGasto";
-import { formatearPorcentaje } from "../formato";
+import { describirAnios, formatearPorcentaje } from "../formato";
 
 interface Props {
   resumen: ResumenGasto;
@@ -112,7 +113,10 @@ export function Gasto({ resumen, anios, onElegirAnio }: Props) {
   const vista = vistas.find((opcion) => opcion.id === idVista)!;
 
   const filas = resumen.anios.filter((fila) => anios.includes(fila.anio));
-  const aniosSinGasto = anios.filter((anio) => !filas.some((fila) => fila.anio === anio));
+  const primerAnio = resumen.anios[0]?.anio ?? null;
+  const anteriores = aniosAntesDelGasto(anios, primerAnio);
+  // Huecos después del primer año (no deberían pasar): se avisan aparte.
+  const aniosSinGasto = anios.filter((anio) => (primerAnio === null || anio >= primerAnio) && !filas.some((fila) => fila.anio === anio));
   // Un año sin el dato que pide la vista (ej. PBI del año en curso) queda afuera y avisado, en vez de mostrarse en otra unidad.
   const conDato = filas.filter((fila) => vista.convertir(fila.congreso.devengado, fila) !== null);
   const sinDato = filas.filter((fila) => !conDato.includes(fila)).map((fila) => fila.anio);
@@ -122,7 +126,7 @@ export function Gasto({ resumen, anios, onElegirAnio }: Props) {
     <Seccion
       id="gasto"
       titulo={anios.length > 1 ? "Cuánto gastó el Congreso por año" : "Cuánto gastó el Congreso"}
-      bajada={resumen.aclaracion}
+      bajada={primerAnio === null ? resumen.aclaracion : `${resumen.aclaracion} ${explicarCoberturaGasto(primerAnio)}`}
       fuentes={fuentes}
     >
       <div className="filtros">
@@ -136,6 +140,7 @@ export function Gasto({ resumen, anios, onElegirAnio }: Props) {
         </label>
         <span className="nota">{vista.nota}</span>
       </div>
+      {anteriores.length > 0 && <p className="aviso">Sin gasto para {describirAnios(anteriores)}: no hay datos anteriores a {primerAnio}.</p>}
       {aniosSinGasto.length > 0 && <p className="aviso">Sin gasto cargado para {aniosSinGasto.join(", ")}.</p>}
       {sinDato.length > 0 && (
         <p className="aviso">
