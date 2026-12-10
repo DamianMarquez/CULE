@@ -124,7 +124,8 @@ class DetalleActa(HTMLParser):
             self._celdas.append(texto)
         elif self._celdas is not None and tag == "tr":
             # Foto, diputado, bloque, provincia, voto. La fila de títulos no tiene <td> con datos.
-            if len(self._celdas) == 5 and self._celdas[1] != "DIPUTADO":
+            # Las bancas vacantes se descartan: su "voto" es, por ejemplo, 'PENDIENTE DE INCORPORACIÓN'.
+            if len(self._celdas) == 5 and self._celdas[1] != "DIPUTADO" and not es_banca_vacante(self._celdas[1]):
                 _, nombre, bloque, provincia, voto = self._celdas
                 self.votos.append((nombre, voto, bloque, provincia))
             self._celdas = None
@@ -194,7 +195,7 @@ def mostrar_resumen(detalles: dict[int, tuple[Acta, DetalleActa]]) -> None:
     por_anio = Counter(acta.fecha_hora.year for acta, _ in detalles.values())
     sin_votos = [acta.acta_id for acta, detalle in detalles.values() if not detalle.votos]
     bloques = Counter(b for _, d in detalles.values() for _, _, b, _ in d.votos)
-    nombres = {clave(n) for _, d in detalles.values() for n, *_ in d.votos if not es_banca_vacante(n)}
+    nombres = {clave(n) for _, d in detalles.values() for n, *_ in d.votos}
     print("Votaciones por año:", dict(sorted(por_anio.items())))
     print(f"Diputados distintos: {len(nombres)}. Bloques distintos: {len(bloques)}")
     if sin_votos:
@@ -230,9 +231,7 @@ def guardar(conexion: psycopg.Connection, detalles: dict[int, tuple[Acta, Detall
             (p, r): i for i, p, r in cur.execute("select id, periodo, reunion from sesion where camara = 'diputados'")
         }
 
-        nombres = {
-            clave(n): n for _, d in detalles.values() for n, *_ in d.votos if not es_banca_vacante(n)
-        }
+        nombres = {clave(n): n for _, d in detalles.values() for n, *_ in d.votos}
         cur.executemany(
             """
             insert into legislador (camara, nombre, nombre_clave) values ('diputados', %s, %s)
@@ -280,11 +279,10 @@ def guardar(conexion: psycopg.Connection, detalles: dict[int, tuple[Acta, Detall
         with cur.copy("copy voto (votacion_id, legislador_id, voto, bloque, distrito) from stdin") as copia:
             for acta, d in detalles.values():
                 for nombre, voto, bloque, provincia in d.votos:
-                    if not es_banca_vacante(nombre):
-                        copia.write_row(
-                            (votacion_ids[acta.acta_id], legislador_ids[clave(nombre)], VOTOS[voto],
-                             bloque or None, provincia or None)
-                        )
+                    copia.write_row(
+                        (votacion_ids[acta.acta_id], legislador_ids[clave(nombre)], VOTOS[voto],
+                         bloque or None, provincia or None)
+                    )
 
         borrados = cur.execute(
             """
