@@ -5,7 +5,7 @@ import { pool } from "./db.js";
 const CAMARAS = ["diputados", "senado"] as const;
 type Camara = (typeof CAMARAS)[number];
 
-// El id del acta es el mismo en HCDN y ArgentinaDatos, y es el que usa el sitio oficial de votaciones.
+// El id del acta es el de la Consulta de Votaciones de la HCDN, de donde salen los datos.
 const URL_ACTA_OFICIAL: Record<Camara, ((actaId: number) => string) | null> = {
   diputados: (actaId) => `https://votaciones.hcdn.gob.ar/pdf/acta/${actaId}`,
   senado: null,
