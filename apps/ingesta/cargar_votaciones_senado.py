@@ -133,10 +133,7 @@ class Filas(HTMLParser):
             self._texto.append(data)
 
 
-def leer_filas(pagina: str, id_tabla: str | None) -> list[tuple[list[str], list[str]]]:
-    if id_tabla is None:  # la tabla de sesiones no tiene id: es la única de la página
-        pagina = pagina.replace("<table", '<table id="unica"', 1)
-        id_tabla = "unica"
+def leer_filas(pagina: str, id_tabla: str) -> list[tuple[list[str], list[str]]]:
     filas = Filas(id_tabla)
     filas.feed(pagina)
     return [(celdas, links) for celdas, links in filas.filas if celdas and any(celdas)]
@@ -195,7 +192,7 @@ def leer_sesiones(sesion: requests.Session, anio: int) -> list[Sesion]:
          "busqueda_proyectos[opcion]": "", "busqueda_proyectos[palabra2]": ""},
     )
     sesiones = []
-    for celdas, _ in leer_filas(pagina, None):
+    for celdas, _ in leer_filas(pagina, "tablaTaquigrafos"):
         # Fecha, tipo, número de sesión, número de reunión, versión taquigráfica, diario de sesiones.
         fecha = leer_fecha(celdas[0]) if celdas else None
         if fecha is not None and len(celdas) >= 4 and celdas[3].isdigit():
