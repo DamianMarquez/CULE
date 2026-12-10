@@ -6,7 +6,7 @@ set -euo pipefail
 
 # Cargar nodenv para que npm esté disponible
 export PATH="$HOME/.nodenv/shims:$HOME/.nodenv/bin:$PATH"
-eval "$(nodenv init -)" 2>/dev/null || true
+eval "$(nodenv init - 2>/dev/null)" || true
 
 # Forzar la versión 24 explícitamente
 export NODENV_VERSION=24

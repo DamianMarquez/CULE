@@ -52,7 +52,7 @@ El deploy lo hace `deploy.sh` en la raíz del repo, que corre **en el servidor**
 
 ### Cada deploy
 
-Pull desde el panel (Git > Pull now) o por SSH `git pull && ./deploy.sh`, y después **Node.js > Restart App**.
+Pull desde el panel (Git > Pull now), después **Node.js > Run script** con `deploy` (corre `bash deploy.sh` desde el `package.json` de la raíz; no hace falta SSH) y por último **Node.js > Restart App**.
 
 ### Probarlo
 
