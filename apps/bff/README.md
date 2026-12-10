@@ -42,17 +42,17 @@ El deploy lo hace `deploy.sh` en la raíz del repo, que corre **en el servidor**
 
 1. **Git**: en el dominio, agregá el repo `DamianMarquez/CULE`, rama `main`, en una carpeta propia (por ejemplo `/cule`).
    En **Deploy actions** poné `./deploy.sh` para que compile en cada pull.
-2. **Node.js**: activalo en el mismo dominio con:
-   - **Application Root**: la carpeta del repo (`/cule`).
-   - **Document Root**: `/cule/apps/web/dist` (el front compilado; Plesk exige que esté dentro de la Application Root).
-   - **Application Startup File**: `app.js` (en la raíz; carga `apps/bff/dist/server.js`). LiteSpeed busca `app.js` aunque el panel diga otra cosa.
+2. **Node.js**: activalo en el mismo dominio con (mismo esquema que dmPage):
+   - **Application Root**: `/cule/apps/bff`. LiteSpeed carga siempre `app.js` de esta carpeta, que arranca `dist/server.js`.
+   - **Document Root**: `/cule/apps/bff/public`, vacía a propósito. Si tiene archivos, LiteSpeed los sirve y no le pasa los pedidos a Node.
+   - **Application Startup File**: `app.js`.
    - **Application Mode**: production.
-   - **Node.js Version**: la 24 si el panel la ofrece. El script usa la de nodenv igual, pero Passenger arranca la app con la que elijas acá.
+   - **Node.js Version**: 24.
 3. En **Custom environment variables** agregá `DATABASE_URL` con la cadena del Session pooler de Supabase. No hace falta `PORT`: Passenger lo asigna.
 
 ### Cada deploy
 
-Pull desde el panel (Git > Pull now), después **Node.js > Run script** con `deploy` (corre `bash deploy.sh` desde el `package.json` de la raíz; no hace falta SSH) y por último **Node.js > Restart App**.
+Pull desde el panel (Git > Pull now), después **Node.js > Run script** con `deploy` (corre `deploy.sh` de la raíz del repo desde `apps/bff/package.json`; no hace falta SSH) y por último **Node.js > Restart App**.
 
 ### Probarlo
 
