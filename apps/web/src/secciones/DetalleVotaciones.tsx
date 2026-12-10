@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { usePedido, type Votacion, type VotacionesDelAnio } from "../api";
 import { Seccion } from "../componentes/Seccion";
+import { CAMARAS, type Camara } from "../camaras";
 import { formatearFecha, formatearNumero, normalizar } from "../formato";
+import { cambiarLink } from "../navegacion";
 
 interface Props {
+  camara: Camara;
   anios: number[];
 }
 
@@ -13,12 +16,12 @@ const RESULTADOS: Record<NonNullable<Votacion["resultado"]>, string> = {
 };
 
 // Capa para periodistas: cada votación del año, con su fuente y búsqueda por título.
-export function DetalleVotaciones({ anios }: Props) {
+export function DetalleVotaciones({ camara, anios }: Props) {
   const [anioElegido, setAnioElegido] = useState<number | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [resultado, setResultado] = useState<keyof typeof RESULTADOS | "todos">("todos");
   const anio = anioElegido !== null && anios.includes(anioElegido) ? anioElegido : anios[anios.length - 1];
-  const pedido = usePedido<VotacionesDelAnio>(`/api/votaciones?anio=${anio}`);
+  const pedido = usePedido<VotacionesDelAnio>(`/api/votaciones?camara=${camara}&anio=${anio}`);
 
   const votaciones = pedido.estado === "listo" ? pedido.datos.votaciones : [];
   const filtro = normalizar(busqueda.trim());
@@ -31,7 +34,7 @@ export function DetalleVotaciones({ anios }: Props) {
     <Seccion
       id="detalle"
       titulo="Detalle de votaciones"
-      bajada="Para periodistas y curiosos: cada votación nominal con el link a su acta en el sitio oficial de la Cámara, donde podés revisar el resultado y cómo votó cada diputado."
+      bajada={`Para periodistas y curiosos: cada votación nominal ${CAMARAS[camara].deLaCamara}. "Por bloque" muestra cómo votó cada bloque y cada ${CAMARAS[camara].legislador}; el acta oficial es el original en el sitio de la Cámara.`}
       fuentes={votaciones.map((votacion) => votacion.fuente)}
     >
       <div className="filtros">
@@ -78,7 +81,7 @@ export function DetalleVotaciones({ anios }: Props) {
                   <th className="tabla__numero">Neg.</th>
                   <th className="tabla__numero">Abst.</th>
                   <th className="tabla__numero">Aus.</th>
-                  <th>Acta oficial</th>
+                  <th>Votación</th>
                 </tr>
               </thead>
               <tbody>
@@ -95,13 +98,13 @@ export function DetalleVotaciones({ anios }: Props) {
                     <td className="tabla__numero">{formatearNumero(votacion.abstenciones)}</td>
                     <td className="tabla__numero">{formatearNumero(votacion.ausentes)}</td>
                     <td className="tabla__acta" title={`Período ${votacion.periodo}, reunión ${votacion.reunion}`}>
-                      {votacion.urlActaOficial ? (
-                        <a href={votacion.urlActaOficial} target="_blank" rel="noreferrer">
-                          Acta {votacion.actaId} ↗
-                        </a>
-                      ) : (
-                        votacion.actaId
-                      )}
+                      <button type="button" className="enlace" onClick={() => cambiarLink({ acta: String(votacion.actaId) })}>
+                        Por bloque
+                      </button>
+                      {" · "}
+                      <a href={votacion.urlActaOficial} target="_blank" rel="noreferrer">
+                        Acta {votacion.actaId} ↗
+                      </a>
                     </td>
                   </tr>
                 ))}

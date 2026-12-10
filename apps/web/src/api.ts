@@ -37,12 +37,72 @@ export interface Votacion {
   periodo: number;
   reunion: number;
   fuente: Fuente;
-  urlActaOficial: string | null;
+  urlActaOficial: string;
 }
 
 export interface VotacionesDelAnio {
   anio: number;
   votaciones: Votacion[];
+}
+
+export type Voto = "afirmativo" | "negativo" | "abstencion" | "ausente" | "presidente" | "sin_votar";
+
+// Una votación con el detalle por bloque y por legislador (vista por votación).
+export interface Acta {
+  votacion: Votacion & { presidente: string | null };
+  bloques: ({ nombre: string } & Record<Voto, number>)[];
+  votos: { id: number; nombre: string; bloque: string; distrito: string | null; voto: Voto }[];
+}
+
+export interface BloquesDeAnios {
+  bloques: {
+    nombre: string;
+    // Personas distintas que votaron con ese bloque y bancas que tuvo en promedio en cada votación.
+    integrantes: number;
+    votaciones: number;
+    bancasPromedio: number;
+    votos: number;
+    ausencias: number;
+    // Votos emitidos cuando el bloque tuvo 2 o más presentes, y cuántos coincidieron con la mayoría del bloque.
+    emitidos: number;
+    alineados: number;
+  }[];
+  fuentes: Fuente[];
+}
+
+export interface IntegrantesBloque {
+  nombre: string;
+  integrantes: {
+    id: number;
+    nombre: string;
+    distrito: string | null;
+    votaciones: number;
+    ausencias: number;
+    // Votos emitidos en los que el bloque tuvo una postura clara, y cuántos coincidieron con ella.
+    comparables: number;
+    conSuBloque: number;
+  }[];
+  fuentes: Fuente[];
+}
+
+export interface ListaLegisladores {
+  legisladores: { id: number; nombre: string; ultimoBloque: string; distrito: string | null; votaciones: number }[];
+}
+
+export interface FichaLegislador {
+  legislador: { id: number; nombre: string };
+  bloques: { nombre: string; distrito: string | null; desde: string; hasta: string; votaciones: number }[];
+  historial: {
+    actaId: number;
+    fechaHora: string;
+    titulo: string;
+    resultado: Votacion["resultado"];
+    voto: Voto;
+    bloque: string;
+    conSuBloque: boolean | null;
+    urlActaOficial: string;
+  }[];
+  fuentes: Fuente[];
 }
 
 export interface ActividadPorDia {
@@ -52,6 +112,7 @@ export interface ActividadPorDia {
 
 export interface PresentismoLegisladores {
   legisladores: {
+    id: number;
     nombre: string;
     votaciones: number;
     ausencias: number;
