@@ -1,14 +1,16 @@
 import { usePedido, type ActividadPorDia } from "../api";
 import { NIVELES, CalendarioActividad } from "../componentes/CalendarioActividad";
 import { Seccion } from "../componentes/Seccion";
+import { CAMARAS, type Camara } from "../camaras";
 
 interface Props {
+  camara: Camara;
   anios: number[];
 }
 
 // Cada año como un almanaque: qué días hubo votaciones nominales y cuántas.
-export function Actividad({ anios }: Props) {
-  const pedido = usePedido<ActividadPorDia>(`/api/votaciones/actividad?anios=${anios.join(",")}`);
+export function Actividad({ camara, anios }: Props) {
+  const pedido = usePedido<ActividadPorDia>(`/api/votaciones/actividad?camara=${camara}&anios=${anios.join(",")}`);
   const datos = pedido.estado === "listo" ? pedido.datos : null;
 
   const porAnio = new Map(anios.map((anio) => [anio, new Map<string, number>()]));
@@ -20,7 +22,7 @@ export function Actividad({ anios }: Props) {
     <Seccion
       id="actividad"
       titulo="Qué días se votó"
-      bajada="Cada cuadradito es un día. Cuanto más oscuro, más votaciones nominales hubo ese día en Diputados. Pasá el mouse para ver la fecha. El trabajo en comisiones no aparece acá."
+      bajada={`Cada cuadradito es un día. Cuanto más oscuro, más votaciones nominales hubo ese día ${CAMARAS[camara].enLaCamara}. Pasá el mouse para ver la fecha. El trabajo en comisiones no aparece acá.`}
       fuentes={datos?.fuentes}
     >
       {pedido.estado === "cargando" && <p className="aviso">Cargando el calendario…</p>}
