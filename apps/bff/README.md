@@ -1,7 +1,7 @@
 # BFF de Cule.ar
 
-API de solo lectura (Express + TypeScript) que lee la base de Supabase y se la sirve al front.
-Cada conexión a la base queda en modo solo lectura: el BFF no puede escribir aunque el usuario de la cadena tenga permisos.
+API (Express + TypeScript) que lee la base de Supabase y se la sirve al front.
+Las conexiones del tablero quedan en modo solo lectura: no pueden escribir aunque el usuario de la cadena tenga permisos. La única escritura es el formulario de contacto, con un pool aparte.
 
 ## Endpoints
 
@@ -15,6 +15,7 @@ Cada conexión a la base queda en modo solo lectura: el BFF no puede escribir au
 | `GET /api/votaciones/presentismo?anios=2024,2025` | Por legislador: votaciones en las que figura y cuántas tiene como ausente, con las fuentes. `anios` es obligatorio. |
 | `GET /api/leyes/resumen?anios=2024,2025` | Por año de sanción (InfoLEG): leyes publicadas, artículos sumados, leyes sin conteo y los números de ley sin publicar (huecos en la numeración, lo habitual es un veto total). Sin `anios`, todos. |
 | `GET /api/leyes?anio=2025` | Capa de detalle: cada ley del año (número, fechas de sanción y Boletín Oficial, título, resumen, artículos) con `urlTexto`, su texto original en argentina.gob.ar. |
+| `POST /api/contacto` | Guarda un mensaje del formulario de contacto en la tabla `contacto` (única escritura del BFF, con su propio pool). Cuerpo JSON: `tipo` (`error_en_datos`, `dato_nuevo`, `sugerencia`, `prensa`, `otro`), `mensaje` (10 a 5000 caracteres) y opcionales `nombre`, `email`, `pagina`. Límite: 5 mensajes cada 10 minutos por IP y 100 por hora en total. |
 
 Parámetros de `/api/votaciones/resumen` (opcionales):
 

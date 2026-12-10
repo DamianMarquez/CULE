@@ -35,6 +35,13 @@ export function AvisoLegal() {
         con qué datos. Usamos solo criterios objetivos y medibles: no hacemos valoraciones políticas ni opinamos sobre el
         contenido de las leyes o el trabajo de cada legislador.
       </p>
+
+      <h2>Mensajes de contacto</h2>
+      <p>
+        Lo que nos mandes por el formulario de contacto se guarda solo para leerlo y, si dejaste un email, responderte.
+        No lo publicamos ni lo compartimos. No guardamos tu IP. Si querés que borremos tu mensaje, escribinos de nuevo
+        pidiéndolo.
+      </p>
     </section>
   );
 }

@@ -6,6 +6,7 @@ import { anioActualArgentina } from "./formato";
 import { cambiarAniosDelLink, rutaDe, useAniosDelLink, usePantalla, type Pantalla } from "./navegacion";
 import { Actividad } from "./secciones/Actividad";
 import { AvisoLegal } from "./secciones/AvisoLegal";
+import { Contacto } from "./secciones/Contacto";
 import { DetalleLeyes } from "./secciones/DetalleLeyes";
 import { DetalleVotaciones } from "./secciones/DetalleVotaciones";
 import { Gasto } from "./secciones/Gasto";
@@ -20,6 +21,7 @@ const ANIO_ACTUAL = anioActualArgentina();
 const MENU: { pantalla: Pantalla; nombre: string }[] = [
   { pantalla: "tablero", nombre: "Tablero" },
   { pantalla: "proximamente", nombre: "Próximamente" },
+  { pantalla: "contacto", nombre: "Contacto" },
   { pantalla: "aviso-legal", nombre: "Aviso legal" },
 ];
 
@@ -117,6 +119,7 @@ export function App() {
       <main>
         {pantalla === "tablero" && <Tablero />}
         {pantalla === "proximamente" && <Proximamente />}
+        {pantalla === "contacto" && <Contacto />}
         {pantalla === "aviso-legal" && <AvisoLegal />}
       </main>
 

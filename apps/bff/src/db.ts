@@ -7,12 +7,16 @@ if (FALTA_DATABASE_URL) {
   console.error("Falta la variable de entorno DATABASE_URL (cadena del Session pooler de Supabase).");
 }
 
-// El BFF solo lee: cada conexión queda en modo solo lectura, así un error de código no puede escribir en la base.
+const conexion = { connectionString: databaseUrl, ssl: { rejectUnauthorized: false } };
+
+// Las consultas del tablero solo leen: cada conexión queda en modo solo lectura, así un error de código no puede escribir en la base.
 export const pool = new pg.Pool({
-  connectionString: databaseUrl,
-  ssl: { rejectUnauthorized: false },
+  ...conexion,
   max: 5,
   onConnect: async (cliente) => {
     await cliente.query("set session characteristics as transaction read only");
   },
 });
+
+// Única escritura del BFF: guardar los mensajes de contacto. Pool aparte y chico para que no se mezcle con el de lectura.
+export const poolContacto = new pg.Pool({ ...conexion, max: 1 });
