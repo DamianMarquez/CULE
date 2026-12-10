@@ -35,25 +35,24 @@ curl "http://localhost:3000/api/votaciones/resumen?anios=2025,2026"
 
 ## Deploy en Plesk
 
+En producción un solo proceso de Node sirve todo: `/api` y el front compilado (`apps/web/dist`).
+El deploy lo hace `deploy.sh` en la raíz del repo, que corre **en el servidor** con Node 24 vía nodenv (mismo patrón que dmPage).
+
 ### Una sola vez, en el panel
 
-1. En el dominio o subdominio que va a servir la API, abrí **Node.js** y activalo con:
-   - **Node.js Version**: 22 (o la 20 o más nueva que ofrezca el panel).
+1. **Git**: en el dominio, agregá el repo `DamianMarquez/CULE`, rama `main`, en una carpeta propia (por ejemplo `/cule`).
+   En **Deploy actions** poné `./deploy.sh` para que compile en cada pull.
+2. **Node.js**: activalo en el mismo dominio con (mismo esquema que dmPage):
+   - **Application Root**: `/cule/apps/bff`. LiteSpeed carga siempre `app.js` de esta carpeta, que arranca `dist/server.js`.
+   - **Document Root**: `/cule/apps/bff/public`, vacía a propósito. Si tiene archivos, LiteSpeed los sirve y no le pasa los pedidos a Node.
+   - **Application Startup File**: `app.js`.
    - **Application Mode**: production.
-   - **Application Root**: la carpeta donde va a vivir el BFF, por ejemplo `/bff` dentro del dominio. Esa ruta completa es tu `DEPLOY_DIR`.
-   - **Document Root**: una subcarpeta de la anterior, por ejemplo `/bff/public` (Plesk la exige aunque la API no sirva archivos).
-   - **Application Startup File**: `dist/server.js`.
-2. En **Custom environment variables** agregá `DATABASE_URL` con la cadena del Session pooler de Supabase. No hace falta `PORT`: Passenger lo asigna.
-3. Confirmá que tenés acceso SSH al servidor con tu usuario.
+   - **Node.js Version**: 24.
+3. En **Custom environment variables** agregá `DATABASE_URL` con la cadena del Session pooler de Supabase. No hace falta `PORT`: Passenger lo asigna.
 
-### Cada deploy, desde tu Mac
+### Cada deploy
 
-```bash
-DEPLOY_SSH=usuario@servidor DEPLOY_DIR=/var/www/vhosts/<dominio>/bff apps/bff/deploy.sh
-```
-
-El script compila, sube `dist` y los `package*.json`, instala dependencias de producción en el servidor y reinicia la app.
-Si `npm` de Plesk está en otra carpeta, pasala con `DEPLOY_NODE_BIN` (buscala con `ls /opt/plesk/node/`).
+Pull desde el panel (Git > Pull now), después **Node.js > Run script** con `deploy` (corre `deploy.sh` de la raíz del repo desde `apps/bff/package.json`; no hace falta SSH) y por último **Node.js > Restart App**.
 
 ### Probarlo
 
@@ -62,4 +61,6 @@ curl https://<dominio>/api/salud
 curl "https://<dominio>/api/votaciones/resumen?anios=2025,2026"
 ```
 
-Si `/api/salud` falla, mirá el log de la app en Plesk (Node.js > Logs). Un error de conexión a la base suele ser el firewall del hosting bloqueando la salida al puerto del pooler (5432).
+Si `/api/salud` devuelve `{"error":"Error interno"}`, mirá el log de la app en Plesk (Node.js > Logs).
+Un `ETIMEDOUT` o `ECONNREFUSED` contra `*.pooler.supabase.com` es el firewall del hosting bloqueando la salida al puerto 5432.
+Para comprobarlo por SSH antes de arrancar: `nc -vz <host-del-pooler> 5432`.

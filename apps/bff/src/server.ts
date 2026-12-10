@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler } from "express";
-import { pool } from "./db.js";
+import path from "node:path";
+import { FALTA_DATABASE_URL, pool } from "./db.js";
 import { gastoRouter } from "./gasto.js";
 import { leyesRouter } from "./leyes.js";
 import { votacionesRouter } from "./votaciones.js";
@@ -8,6 +9,10 @@ const app = express();
 app.disable("x-powered-by");
 
 app.get("/api/salud", async (_req, res) => {
+  if (FALTA_DATABASE_URL) {
+    res.status(500).json({ estado: "error", error: "Falta la variable de entorno DATABASE_URL" });
+    return;
+  }
   await pool.query("select 1");
   res.json({ estado: "ok" });
 });
@@ -15,6 +20,12 @@ app.get("/api/salud", async (_req, res) => {
 app.use("/api/votaciones", votacionesRouter);
 app.use("/api/gasto", gastoRouter);
 app.use("/api/leyes", leyesRouter);
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "No existe" });
+});
+
+// El front compilado (apps/web/dist). El tablero navega con #, así que no hace falta redirigir rutas a index.html.
+app.use(express.static(path.resolve(__dirname, "../../web/dist")));
 
 const manejarError: ErrorRequestHandler = (error, _req, res, _next) => {
   console.error(error);
