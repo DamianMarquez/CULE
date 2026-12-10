@@ -135,8 +135,8 @@ export function Presentismo({ anios }: Props) {
           </div>
           <p className="nota">
             Ordenado de más a menos ausencias a {medida.unidad}. Solo cuentan las sesiones con votación nominal: una sesión que se
-            cae por falta de quórum no tiene acta y no aparece. Los nombres todavía no están unificados entre fuentes (hasta 2019
-            los publica Diputados y desde 2020 ArgentinaDatos), así que alguien puede aparecer dos veces.
+            cae por falta de quórum no tiene acta y no aparece. Todos los años salen de la misma fuente oficial (la Consulta de
+            Votaciones de Diputados), con el nombre que publica la Cámara.
           </p>
           <div className="tabla-contenedor">
             <table className="tabla">
