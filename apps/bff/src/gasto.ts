@@ -130,6 +130,12 @@ gastoRouter.get("/resumen", async (req, res) => {
     return;
   }
 
+  res.json(await resumenGasto(anios));
+});
+
+// Gasto por año con desglose, factor a pesos constantes y referencias (dólar, PBI, gasto del Estado). anios null = todos.
+// La usan /api y el MCP.
+export async function resumenGasto(anios: number[] | null) {
   const [{ rows: filas }, { rows: indicadores }, { rows: fuentesGasto }, { rows: fuentesIndicadores }] = await Promise.all([
     pool.query<FilaGasto>(GASTO_DE_ANIOS, [anios]),
     pool.query<{ anio: number; indicador: Indicador; valor: number; periodos: number | null }>(INDICADORES),
@@ -145,7 +151,7 @@ gastoRouter.get("/resumen", async (req, res) => {
   const anioActual = anioActualArgentina();
   const aniosConDatos = [...new Set(filas.map((fila) => fila.anio))];
 
-  res.json({
+  return {
     aclaracion: ACLARACION,
     pesosConstantesDe: base && { anio: base.anio, meses: base.periodos },
     anios: aniosConDatos.map((anio) => {
@@ -166,5 +172,5 @@ gastoRouter.get("/resumen", async (req, res) => {
         fuentesIndicadores.filter((fila) => fila.indicador === indicador).map((fila) => fila.fuente),
       ]),
     ),
-  });
-});
+  };
+}

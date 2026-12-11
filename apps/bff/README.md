@@ -39,6 +39,18 @@ Fuera de `/api`, cada ruta del sitio (`/`, `/senado`, `/votacion/diputados/4512`
 
 `/datos/{archivo}.csv` y `.json` (`src/descargas.ts`): votaciones y votos por cámara y año, legisladores por cámara, leyes y gasto. Cada archivo se genera desde la base la primera vez que se pide y queda en `apps/bff/descargas/` (fuera de git) por 24 horas, así una descarga no es una consulta a Supabase. El CSV lleva BOM para que Excel lea bien las tildes; el JSON trae además la licencia, la descripción y las columnas. Un nombre que no está en el catálogo da 404.
 
+## Servidor MCP
+
+`/mcp` (`src/mcp.ts`) es un servidor [MCP](https://modelcontextprotocol.io) público, de solo lectura y sin estado, para que Claude, ChatGPT y otros asistentes consulten los datos con su fuente oficial. Usa el SDK oficial v2 (`createMcpHandler`, spec 2026-07-28, y atiende también clientes 2025) con respuestas JSON sin streaming.
+
+- Herramientas: `buscar_legislador`, `votos_de_legislador`, `buscar_votaciones`, `ver_votacion`, `bloques`, `leyes_sancionadas`, `ver_ley`, `gasto_congreso` y `resumen_anio`. Recurso `cule://metodologia` (el `llms.txt`).
+- Reutiliza las consultas de `/api`. Cada respuesta trae fuentes, link a cule.ar, la aclaración y la licencia; a lo sumo 200 filas.
+- Límites: 60 pedidos por minuto por IP, 3.000 por hora en total y 4 a la vez (si no, 429 o 503).
+- El log anota solo qué herramienta se usó (`[mcp] ver_ley`), sin IP ni parámetros.
+- Un navegador que abre `/mcp` va a `/datos#mcp`, donde está cómo conectarlo.
+
+Probarlo: `npx @modelcontextprotocol/inspector` y conectar a `http://localhost:3000/mcp` (HTTP).
+
 ## Sitemap
 
 `/sitemap.xml` es un índice armado desde la base (`src/sitemap.ts`) que apunta a `/sitemaps/paginas.xml`, `leyes.xml`, `legisladores-{cámara}.xml` y `votaciones-{cámara}-{año}.xml`, cada URL con la fecha de su dato más nuevo. Se arma a lo sumo cada 6 horas. `robots.txt` lo anuncia.

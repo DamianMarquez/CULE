@@ -31,3 +31,21 @@ export function anioActualArgentina(): number {
 
 // Número entero positivo de un parámetro de la URL (id, acta, número de ley); null si no es válido.
 export const leerId = (valor: unknown) => (typeof valor === "string" && /^\d{1,9}$/.test(valor) ? Number(valor) : null);
+
+// Límite de uso en memoria (se reinicia con el proceso): pocos pedidos por IP en una ventana y un tope total.
+// Devuelve una función que registra el pedido y dice si se pasó del límite.
+export function crearLimite({ ventanaIpMs, maximoPorIp, ventanaTotalMs, maximoTotal }: { ventanaIpMs: number; maximoPorIp: number; ventanaTotalMs: number; maximoTotal: number }) {
+  const porIp = new Map<string, number[]>();
+  let totales: number[] = [];
+  return function superaElLimite(ip: string): boolean {
+    const ahora = Date.now();
+    // Que el mapa no crezca sin fin: se limpian las IP sin pedidos recientes.
+    if (porIp.size > 10_000) for (const [clave, momentos] of porIp) if (momentos.every((momento) => ahora - momento >= ventanaIpMs)) porIp.delete(clave);
+    const recientes = (porIp.get(ip) ?? []).filter((momento) => ahora - momento < ventanaIpMs);
+    totales = totales.filter((momento) => ahora - momento < ventanaTotalMs);
+    if (recientes.length >= maximoPorIp || totales.length >= maximoTotal) return true;
+    porIp.set(ip, [...recientes, ahora]);
+    totales.push(ahora);
+    return false;
+  };
+}

@@ -111,6 +111,11 @@ leyesRouter.get("/resumen", async (req, res) => {
     return;
   }
 
+  res.json(await resumenLeyes(anios));
+});
+
+// Por año de sanción: leyes, artículos, sin conteo y números sin publicar. anios null = todos. La usan /api y el MCP.
+export async function resumenLeyes(anios: number[] | null) {
   const [{ rows }, { rows: faltantes }, { rows: fuentes }] = await Promise.all([
     pool.query<Omit<ResumenLeyes, "enCurso" | "sinPublicar">>(RESUMEN_POR_ANIO, [anios]),
     pool.query<{ numero: number; antes: number | null; despues: number | null }>(SIN_PUBLICAR),
@@ -119,7 +124,7 @@ leyesRouter.get("/resumen", async (req, res) => {
   const anioActual = anioActualArgentina();
   const anioDe = (faltante: (typeof faltantes)[number]) => (faltante.antes === faltante.despues ? faltante.antes : null);
 
-  res.json({
+  return {
     aclaracion: ACLARACION,
     anios: rows.map((fila) => ({
       ...fila,
@@ -127,8 +132,8 @@ leyesRouter.get("/resumen", async (req, res) => {
       sinPublicar: faltantes.filter((faltante) => anioDe(faltante) === fila.anio).map((faltante) => faltante.numero),
     })),
     fuentes: fuentes.map((fila) => fila.fuente),
-  });
-});
+  };
+}
 
 // Capa de detalle: cada ley del año con el link a su texto original.
 leyesRouter.get("/", async (req, res) => {

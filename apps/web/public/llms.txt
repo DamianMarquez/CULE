@@ -27,6 +27,7 @@ Cómo leer los datos:
 - [Datos abiertos](https://cule.ar/datos): votaciones, votos por legislador, legisladores, leyes y gasto en CSV y JSON, con licencia CC BY 4.0 y la fuente oficial de cada fila
 - [Leyes sancionadas (CSV)](https://cule.ar/datos/leyes.csv)
 - [Gasto del Poder Legislativo (CSV)](https://cule.ar/datos/gasto.csv)
+- Servidor MCP: https://cule.ar/mcp (HTTP, público, de solo lectura y sin registro). Herramientas para buscar legisladores y sus votos, votaciones, bloques, leyes y gasto, cada respuesta con su fuente oficial
 - [Sitemap](https://cule.ar/sitemap.xml): todas las votaciones, legisladores y leyes
 
 ## Fuentes oficiales

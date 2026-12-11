@@ -175,16 +175,16 @@ votacionesRouter.get("/resumen", async (req, res) => {
     return;
   }
 
+  res.json(await resumenVotaciones(camara, anios));
+});
+
+// Por año: votaciones nominales, sesiones con votación, afirmativas y negativas. anios null = todos. La usan /api y el MCP.
+export async function resumenVotaciones(camara: Camara, anios: number[] | null) {
   const { rows } = await pool.query<Omit<ResumenAnio, "enCurso">>(RESUMEN_POR_ANIO, [camara, anios]);
   const anioActual = anioActualArgentina();
   const resumen: ResumenAnio[] = rows.map((fila) => ({ ...fila, enCurso: fila.anio === anioActual }));
-
-  res.json({
-    camara,
-    aclaracion: ACLARACION,
-    anios: resumen,
-  });
-});
+  return { camara, aclaracion: ACLARACION, anios: resumen };
+}
 
 // Calendario de actividad: cuántas votaciones hubo cada día de los años pedidos.
 votacionesRouter.get("/actividad", async (req, res) => {
@@ -455,9 +455,14 @@ votacionesRouter.get("/bloques", async (req, res) => {
   if (!filtro) return;
   const { camara, anios } = filtro;
 
-  const [{ rows: bloques }, fuentes] = await Promise.all([pool.query(BLOQUES, [camara, anios]), fuentesDeAnios(camara, anios)]);
-  res.json({ camara, anios, bloques, fuentes });
+  res.json(await bloquesDeAnios(camara, anios));
 });
+
+// Bloques que votaron en los años pedidos: tamaño, presentismo y cohesión. La usan /api y el MCP.
+export async function bloquesDeAnios(camara: Camara, anios: number[]) {
+  const [{ rows: bloques }, fuentes] = await Promise.all([pool.query(BLOQUES, [camara, anios]), fuentesDeAnios(camara, anios)]);
+  return { camara, anios, bloques, fuentes };
+}
 
 votacionesRouter.get("/bloques/integrantes", async (req, res) => {
   const filtro = leerCamaraYAnios(req, res);
@@ -501,21 +506,23 @@ votacionesRouter.get("/legisladores/:id", async (req, res) => {
     res.status(404).json({ error: "No existe ese legislador en esta cámara" });
     return;
   }
-  const [bloques, { rows: historial }] = await Promise.all([
-    tramosDeBloque(camara, id),
-    pool.query<{ actaId: number; fuente: Fuente }>(HISTORIAL, [camara, anios, id]),
-  ]);
+  const [bloques, votos] = await Promise.all([tramosDeBloque(camara, id), historialDeVotos(camara, anios, id)]);
+  res.json({ camara, anios, legislador, bloques, ...votos });
+});
 
-  const fuentes = [...new Map(historial.map(({ fuente }) => [fuente.url, fuente])).values()];
-  res.json({
+// Su voto en cada votación de los años pedidos, si coincidió con su bloque y el link al acta. La usan /api y el MCP.
+export async function historialDeVotos(camara: Camara, anios: number[], id: number) {
+  const { rows: historial } = await pool.query<VotoBreve & Pick<Votacion, "resultado"> & { conSuBloque: boolean | null; fuente: Fuente }>(HISTORIAL, [
     camara,
     anios,
-    legislador,
-    bloques,
+    id,
+  ]);
+  const fuentes = [...new Map(historial.map(({ fuente }) => [fuente.url, fuente])).values()];
+  return {
     historial: historial.map(({ fuente: _fuente, ...voto }) => ({ ...voto, urlActaOficial: URL_ACTA_OFICIAL[camara](voto.actaId) })),
     fuentes,
-  });
-});
+  };
+}
 
 // --- Para las páginas (paginas.ts) ---
 
