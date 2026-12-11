@@ -5,6 +5,7 @@ import type { RequestHandler } from "express";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Fuente } from "./comun.js";
+import { leerCatalogo, LICENCIA } from "./descargas.js";
 import { buscarLey, ultimasLeyes, type Ley } from "./leyes.js";
 import { URL_PUBLICA, urlLegislador, urlLey, urlTablero, urlVotacion } from "./urls.js";
 import {
@@ -83,11 +84,20 @@ const CAMARA_ORG: Record<Camara, DatoEstructurado> = {
 };
 
 // Los conjuntos de datos que muestra el tablero, con la fuente oficial de la que salen. Aparecen en Google Dataset Search.
-const conjunto = (nombre: string, descripcion: string, cobertura: string, fuentes: string[]): DatoEstructurado => ({
+// `archivos`: descargas de /datos con todo el conjunto en un solo archivo (CSV y JSON).
+const conjunto = (nombre: string, descripcion: string, cobertura: string, fuentes: string[], archivos: string[] = []): DatoEstructurado => ({
   "@type": "Dataset",
   name: nombre,
   description: descripcion,
-  url: `${URL_PUBLICA}/`,
+  url: `${URL_PUBLICA}/datos`,
+  license: LICENCIA.url,
+  distribution: archivos.flatMap((archivo) =>
+    (["csv", "json"] as const).map((extension) => ({
+      "@type": "DataDownload",
+      encodingFormat: extension === "csv" ? "text/csv" : "application/json",
+      contentUrl: `${URL_PUBLICA}/datos/${archivo}.${extension}`,
+    })),
+  ),
   inLanguage: "es-AR",
   spatialCoverage: "Argentina",
   temporalCoverage: cobertura,
@@ -107,12 +117,14 @@ const CONJUNTOS = [
     "Leyes sancionadas y publicadas en el Boletín Oficial, con fechas de sanción y publicación y cantidad de artículos del texto original.",
     "2010/..",
     ["https://www.argentina.gob.ar/normativa"],
+    ["leyes"],
   ),
   conjunto(
     "Gasto del Congreso de la Nación Argentina",
     "Crédito vigente y devengado del Poder Legislativo por año, por cámara, por inciso y por servicio, según la ejecución presupuestaria oficial.",
     "2017/..",
     ["https://www.presupuestoabierto.gob.ar/sici/"],
+    ["gasto"],
   ),
 ];
 
@@ -284,6 +296,44 @@ async function ley(numeroLey: number): Promise<Pagina | null> {
   };
 }
 
+// Catálogo de descargas: un link por archivo, agrupados por cámara.
+async function datos(): Promise<Pagina> {
+  const conjuntos = await leerCatalogo();
+  const enlaces = (nombre: string, texto: string) =>
+    `${e(texto)} (<a href="/datos/${nombre}.csv" download>CSV</a> · <a href="/datos/${nombre}.json" download>JSON</a>)`;
+  const archivosHtml = (archivos: (typeof conjuntos)[number]["archivos"]) =>
+    [...new Set(archivos.map((archivo) => archivo.camara))]
+      .map((camara) => {
+        const deLaCamara = archivos.filter((archivo) => archivo.camara === camara);
+        const titulo = camara ? `${TEXTOS[camara].camara}: ` : "";
+        return `<li>${e(titulo)}${deLaCamara.map((archivo) => enlaces(archivo.nombre, archivo.anio ? String(archivo.anio) : "todo")).join(", ")}</li>`;
+      })
+      .join("");
+  return {
+    estado: 200,
+    camino: "/datos",
+    titulo: "Datos abiertos del Congreso: votaciones, leyes y gasto en CSV y JSON · CULE",
+    descripcion:
+      "Descargá las votaciones nominales, los votos de cada legislador, las leyes sancionadas y el gasto del Congreso Nacional en CSV y JSON, con licencia CC BY 4.0 y la fuente oficial de cada fila.",
+    cuerpo: `
+      <h1>Datos abiertos</h1>
+      <p>Todo lo que muestra CULE, para descargar en CSV (se abre en Excel) o JSON. Licencia <a href="${LICENCIA.url}" rel="noreferrer license">${LICENCIA.nombre}</a>: usalos libremente citando a CULE y a la fuente oficial. ${e(LICENCIA.cita)}</p>
+      <p>Se actualizan una vez por día. Cada fila trae la fuente original, que es la que vale.</p>
+      ${conjuntos
+        .map(
+          (conjunto) => `
+      <h2>${e(conjunto.titulo)}</h2>
+      <p>${e(conjunto.descripcion)}</p>
+      <ul>${archivosHtml(conjunto.archivos)}</ul>
+      <details><summary>Columnas</summary><table><thead><tr><th>Columna</th><th>Qué es</th></tr></thead><tbody>${conjunto.columnas
+        .map((columna) => `<tr><td><code>${e(columna.nombre)}</code></td><td>${e(columna.descripcion)}</td></tr>`)
+        .join("")}</tbody></table></details>`,
+        )
+        .join("")}`,
+    datos: [{ "@type": "DataCatalog", name: "Datos abiertos de CULE", url: `${URL_PUBLICA}/datos`, license: LICENCIA.url, publisher: DE_CULE, dataset: CONJUNTOS }],
+  };
+}
+
 // Páginas fijas: el texto completo lo arma React; acá va lo esencial para los buscadores.
 const FIJAS: Record<string, Omit<Extract<Pagina, { estado: 200 | 404 }>, "estado" | "camino">> = {
   acerca: {
@@ -329,6 +379,7 @@ async function armarPagina(camino: string): Promise<Pagina> {
   else if (partes.length === 3 && primera === "votacion" && esCamara(segunda) && /^\d{1,9}$/.test(tercera)) pagina = await votacion(segunda, Number(tercera));
   else if (partes.length === 3 && primera === "legislador" && esCamara(segunda) && /^\d{1,9}(-[a-z0-9-]*)?$/.test(tercera)) pagina = await legislador(segunda, tercera);
   else if (partes.length === 2 && primera === "ley" && /^\d{1,6}$/.test(segunda)) pagina = await ley(Number(segunda));
+  else if (partes.length === 1 && primera === "datos") pagina = await datos();
   else if (partes.length === 1 && Object.hasOwn(FIJAS, primera)) pagina = { estado: 200, camino: `/${primera}`, ...FIJAS[primera] };
   return pagina ?? NO_ENCONTRADA(camino);
 }

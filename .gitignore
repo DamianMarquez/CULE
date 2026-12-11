@@ -160,3 +160,6 @@ vite.config.ts.timestamp-*
 __pycache__/
 .venv/
 apps/ingesta/.cache/
+
+# Descargas generadas por el BFF (apps/bff/descargas)
+apps/bff/descargas/

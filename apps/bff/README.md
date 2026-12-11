@@ -16,6 +16,7 @@ Las conexiones del tablero quedan en modo solo lectura: no pueden escribir aunqu
 | `GET /api/leyes/resumen?anios=2024,2025` | Por año de sanción (InfoLEG): leyes publicadas, artículos sumados, leyes sin conteo y los números de ley sin publicar (huecos en la numeración, lo habitual es un veto total). Sin `anios`, todos. |
 | `GET /api/leyes/27702` | Ficha de una ley publicada (mismos campos que el detalle). 404 si no está. |
 | `GET /api/leyes?anio=2025` | Capa de detalle: cada ley del año (número, fechas de sanción y Boletín Oficial, título, resumen, artículos) con `urlTexto`, su texto original en argentina.gob.ar. |
+| `GET /api/datos` | Catálogo de datos abiertos: licencia (CC BY 4.0) y cada conjunto con su descripción, columnas y archivos. |
 | `POST /api/contacto` | Guarda un mensaje del formulario de contacto en la tabla `contacto` (única escritura del BFF, con su propio pool). Cuerpo JSON: `tipo` (`error_en_datos`, `dato_nuevo`, `sugerencia`, `prensa`, `otro`), `mensaje` (10 a 5000 caracteres) y opcionales `nombre`, `email`, `pagina`. Límite: 5 mensajes cada 10 minutos por IP y 100 por hora en total. |
 
 Parámetros de `/api/votaciones/resumen` (opcionales):
@@ -33,6 +34,10 @@ Fuera de `/api`, cada ruta del sitio (`/`, `/senado`, `/votacion/diputados/4512`
 - Cada página se arma a lo sumo una vez por hora (caché en memoria). Si la base no responde: 503 con la app sola.
 - Datos estructurados schema.org (JSON-LD): `WebSite`, `Organization` y un `Dataset` por conjunto de datos en la portada, `Legislation` en cada ley, `Person` en cada legislador y `BreadcrumbList` en las páginas internas.
 - `URL_PUBLICA` (opcional, por defecto `https://cule.ar`) es la base de las URLs canónicas.
+
+## Datos abiertos
+
+`/datos/{archivo}.csv` y `.json` (`src/descargas.ts`): votaciones y votos por cámara y año, legisladores por cámara, leyes y gasto. Cada archivo se genera desde la base la primera vez que se pide y queda en `apps/bff/descargas/` (fuera de git) por 24 horas, así una descarga no es una consulta a Supabase. El CSV lleva BOM para que Excel lea bien las tildes; el JSON trae además la licencia, la descripción y las columnas. Un nombre que no está en el catálogo da 404.
 
 ## Sitemap
 
