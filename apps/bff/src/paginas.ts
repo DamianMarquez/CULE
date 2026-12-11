@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Fuente } from "./comun.js";
 import { buscarLey, ultimasLeyes, type Ley } from "./leyes.js";
+import { URL_PUBLICA, urlLegislador, urlLey, urlTablero, urlVotacion } from "./urls.js";
 import {
   buscarActa,
   buscarLegislador,
@@ -18,11 +19,10 @@ import {
   type Voto,
 } from "./votaciones.js";
 
-const URL_PUBLICA = (process.env.URL_PUBLICA ?? "https://cule.ar").replace(/\/$/, "");
 const INDEX_HTML = path.resolve(__dirname, "../../web/dist/index.html");
 
 type Pagina =
-  | { estado: 200 | 404; titulo: string; descripcion: string; camino: string; cuerpo: string }
+  | { estado: 200 | 404; titulo: string; descripcion: string; camino: string; cuerpo: string; datos?: DatoEstructurado[] }
   | { estado: 301; camino: string };
 
 // --- Texto ---
@@ -37,15 +37,6 @@ const fechaDeDia = (dia: string) => formatearFecha(`${dia}T12:00:00-03:00`);
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const e = (texto: string | number) => String(texto).replace(/[&<>"']/g, (caracter) => ESCAPES[caracter]);
 const recortar = (texto: string, largo: number) => (texto.length > largo ? `${texto.slice(0, largo - 1).trimEnd()}…` : texto);
-
-// Misma regla que el front (slugDe): "PÉREZ, Ana María" -> "perez-ana-maria".
-const slugDe = (texto: string) =>
-  texto
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
 
 const TEXTOS: Record<Camara, { camara: string; laCamara: string; legislador: string; legisladores: string; cargo: string }> = {
   diputados: { camara: "Diputados", laCamara: "la Cámara de Diputados", legislador: "diputado", legisladores: "diputados", cargo: "Diputado/a nacional" },
@@ -70,8 +61,67 @@ const enlaceExterno = (url: string, texto: string) => `<a href="${e(url)}" rel="
 const fuenteHtml = (fuente: Fuente) =>
   `<p class="nota">Fuente: ${enlaceExterno(fuente.url, `${fuente.nombre} (${fuente.organismo})`)}${fuente.esOficial ? "" : " · No oficial"}</p>`;
 
-const urlVotacion = (camara: Camara, actaId: number) => `/votacion/${camara}/${actaId}`;
-const urlLegislador = (camara: Camara, id: number, nombre: string) => `/legislador/${camara}/${id}-${slugDe(nombre)}`;
+
+// --- Datos estructurados (schema.org, JSON-LD): qué es cada página, para Google y otros buscadores ---
+
+type DatoEstructurado = Record<string, unknown>;
+
+const ORGANIZACION: DatoEstructurado = {
+  "@type": "Organization",
+  "@id": `${URL_PUBLICA}/#cule`,
+  name: "CULE",
+  alternateName: "Control Unificado Legislativo y Económico",
+  slogan: "Lo que votan. Lo que cuesta.",
+  url: `${URL_PUBLICA}/`,
+  logo: `${URL_PUBLICA}/compartir.png`,
+};
+const DE_CULE = { "@id": ORGANIZACION["@id"] };
+const CONGRESO = { "@type": "Organization", name: "Congreso de la Nación Argentina" };
+const CAMARA_ORG: Record<Camara, DatoEstructurado> = {
+  diputados: { "@type": "Organization", name: "Honorable Cámara de Diputados de la Nación", url: "https://www.hcdn.gob.ar" },
+  senado: { "@type": "Organization", name: "Honorable Senado de la Nación", url: "https://www.senado.gob.ar" },
+};
+
+// Los conjuntos de datos que muestra el tablero, con la fuente oficial de la que salen. Aparecen en Google Dataset Search.
+const conjunto = (nombre: string, descripcion: string, cobertura: string, fuentes: string[]): DatoEstructurado => ({
+  "@type": "Dataset",
+  name: nombre,
+  description: descripcion,
+  url: `${URL_PUBLICA}/`,
+  inLanguage: "es-AR",
+  spatialCoverage: "Argentina",
+  temporalCoverage: cobertura,
+  isBasedOn: fuentes,
+  creator: DE_CULE,
+  isAccessibleForFree: true,
+});
+const CONJUNTOS = [
+  conjunto(
+    "Votaciones nominales del Congreso de la Nación Argentina",
+    "Cada votación nominal de la Cámara de Diputados y del Senado: resultado, votos afirmativos, negativos, abstenciones y ausencias, y cómo votó cada bloque y cada legislador, con el acta oficial.",
+    "1993/..",
+    ["https://votaciones.hcdn.gob.ar", "https://www.senado.gob.ar/votaciones/actas"],
+  ),
+  conjunto(
+    "Leyes sancionadas por el Congreso de la Nación Argentina",
+    "Leyes sancionadas y publicadas en el Boletín Oficial, con fechas de sanción y publicación y cantidad de artículos del texto original.",
+    "2010/..",
+    ["https://www.argentina.gob.ar/normativa"],
+  ),
+  conjunto(
+    "Gasto del Congreso de la Nación Argentina",
+    "Crédito vigente y devengado del Poder Legislativo por año, por cámara, por inciso y por servicio, según la ejecución presupuestaria oficial.",
+    "2017/..",
+    ["https://www.presupuestoabierto.gob.ar/sici/"],
+  ),
+];
+
+const migas = (pasos: { nombre: string; camino: string }[]): DatoEstructurado => ({
+  "@type": "BreadcrumbList",
+  itemListElement: pasos.map((paso, i) => ({ "@type": "ListItem", position: i + 1, name: paso.nombre, item: `${URL_PUBLICA}${paso.camino}` })),
+});
+const migasDeCamara = (camara: Camara, ultimo: { nombre: string; camino: string }) =>
+  migas([{ nombre: "Inicio", camino: "/" }, { nombre: TEXTOS[camara].camara, camino: urlTablero(camara) }, ultimo]);
 
 // --- Páginas ---
 
@@ -81,7 +131,7 @@ async function tablero(camara: Camara): Promise<Pagina> {
   const otra: Camara = camara === "diputados" ? "senado" : "diputados";
   return {
     estado: 200,
-    camino: camara === "diputados" ? "/" : "/senado",
+    camino: urlTablero(camara),
     titulo:
       camara === "diputados"
         ? "CULE · Lo que votan. Lo que cuesta. Congreso de la Nación Argentina"
@@ -91,7 +141,7 @@ async function tablero(camara: Camara): Promise<Pagina> {
     cuerpo: `
       <h1>CULE: Control Unificado Legislativo y Económico</h1>
       <p>Lo que votan. Lo que cuesta. Gasto del Congreso Nacional, leyes sancionadas y votaciones nominales de ${e(textos.laCamara)}, con la fuente oficial de cada dato.</p>
-      <p>Ver también <a href="${otra === "senado" ? "/senado" : "/"}">${e(TEXTOS[otra].camara)}</a> · <a href="/acerca">Acerca de CULE</a></p>
+      <p>Ver también <a href="${urlTablero(otra)}">${e(TEXTOS[otra].camara)}</a> · <a href="/acerca">Acerca de CULE</a></p>
       <h2>Últimas votaciones en ${e(textos.laCamara)}</h2>
       <ul>${votaciones
         .map(
@@ -100,8 +150,12 @@ async function tablero(camara: Camara): Promise<Pagina> {
         )
         .join("")}</ul>
       <h2>Últimas leyes sancionadas</h2>
-      <ul>${leyes.map((ley) => `<li><a href="/ley/${ley.numero}">Ley ${numero.format(ley.numero)}: ${e(ley.titulo)}</a>, sancionada el ${e(fechaDeDia(ley.fechaSancion))}</li>`).join("")}</ul>
+      <ul>${leyes.map((ley) => `<li><a href="${urlLey(ley.numero)}">Ley ${numero.format(ley.numero)}: ${e(ley.titulo)}</a>, sancionada el ${e(fechaDeDia(ley.fechaSancion))}</li>`).join("")}</ul>
       <p class="nota">${e(ACLARACION)}</p>`,
+    datos:
+      camara === "diputados"
+        ? [{ "@type": "WebSite", "@id": `${URL_PUBLICA}/#sitio`, name: "CULE", url: `${URL_PUBLICA}/`, inLanguage: "es-AR", publisher: DE_CULE }, ORGANIZACION, ...CONJUNTOS]
+        : [migas([{ nombre: "Inicio", camino: "/" }, { nombre: textos.camara, camino: urlTablero(camara) }])],
   };
 }
 
@@ -140,6 +194,7 @@ async function votacion(camara: Camara, actaId: number): Promise<Pagina | null> 
       </table>
       <p>${enlaceExterno(datos.urlActaOficial, `Acta oficial ${actaId}`)}</p>
       ${fuenteHtml(datos.fuente)}`,
+    datos: [migasDeCamara(camara, { nombre: recortar(datos.titulo, 80), camino: urlVotacion(camara, actaId) })],
   };
 }
 
@@ -181,6 +236,16 @@ async function legislador(camara: Camara, valor: string): Promise<Pagina | null>
           .join("")}</tbody>
       </table>
       <p class="nota">El bloque es el que figura en el acta al momento de votar. Fuente: actas de votación de ${e(textos.laCamara)}.</p>`,
+    datos: [
+      {
+        "@type": "Person",
+        name: persona.nombre,
+        jobTitle: textos.cargo,
+        url: `${URL_PUBLICA}${camino}`,
+        memberOf: [CAMARA_ORG[camara], ...(tramos.length > 0 ? [{ "@type": "Organization", name: tramos[tramos.length - 1].nombre }] : [])],
+      },
+      migasDeCamara(camara, { nombre: persona.nombre, camino }),
+    ],
   };
 }
 
@@ -190,7 +255,7 @@ async function ley(numeroLey: number): Promise<Pagina | null> {
   const articulos = datos.articulos === null ? "artículos sin dato" : `${numero.format(datos.articulos)} artículos`;
   return {
     estado: 200,
-    camino: `/ley/${numeroLey}`,
+    camino: urlLey(numeroLey),
     titulo: `Ley ${numero.format(numeroLey)}: ${recortar(datos.titulo, 100)} · CULE`,
     descripcion: `${datos.resumen ? `${recortar(datos.resumen, 160)} ` : ""}Sancionada el ${fechaDeDia(datos.fechaSancion)}, ${articulos}. Texto original en el sitio oficial.`,
     cuerpo: `
@@ -199,6 +264,23 @@ async function ley(numeroLey: number): Promise<Pagina | null> {
       <p>Sancionada el ${e(fechaDeDia(datos.fechaSancion))}. ${datos.fechaBoletin ? `Publicada en el Boletín Oficial el ${e(fechaDeDia(datos.fechaBoletin))}.` : "Sin fecha de publicación."} ${e(articulos)}, sin contar el artículo final de forma ni los anexos.</p>
       <p>${enlaceExterno(datos.urlTexto, "Texto original sancionado")}</p>
       ${fuenteHtml(datos.fuente)}`,
+    datos: [
+      {
+        "@type": "Legislation",
+        name: `Ley ${numeroLey}: ${datos.titulo}`,
+        legislationIdentifier: `Ley ${numeroLey}`,
+        legislationType: "Ley",
+        legislationJurisdiction: "AR",
+        legislationDate: datos.fechaSancion,
+        ...(datos.fechaBoletin && { datePublished: datos.fechaBoletin }),
+        ...(datos.resumen && { abstract: datos.resumen }),
+        legislationPassedBy: CONGRESO,
+        inLanguage: "es",
+        url: `${URL_PUBLICA}${urlLey(numeroLey)}`,
+        sameAs: datos.urlTexto,
+      },
+      migas([{ nombre: "Inicio", camino: "/" }, { nombre: `Ley ${numero.format(numeroLey)}`, camino: urlLey(numeroLey) }]),
+    ],
   };
 }
 
@@ -274,6 +356,10 @@ function armarHtml(base: string, pagina: Extract<Pagina, { estado: 200 | 404 }>)
     `<meta property="og:image:height" content="630" />`,
     `<meta property="og:image:alt" content="CULE: Congreso Nacional. Lo que votan. Lo que cuesta." />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
+    // "<" escapado para que un texto de la base no pueda cerrar el <script>.
+    ...(pagina.datos
+      ? [`<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": pagina.datos }).replace(/</g, "\\u003c")}</script>`]
+      : []),
   ].join("\n    ");
   return base
     .replace(/<title>[\s\S]*?<\/title>\s*/, "")

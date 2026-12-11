@@ -31,7 +31,12 @@ Fuera de `/api`, cada ruta del sitio (`/`, `/senado`, `/votacion/diputados/4512`
 
 - Ruta desconocida o dato inexistente: 404 con `noindex`. Legislador con el nombre mal escrito en la URL: 301 a la URL canónica.
 - Cada página se arma a lo sumo una vez por hora (caché en memoria). Si la base no responde: 503 con la app sola.
+- Datos estructurados schema.org (JSON-LD): `WebSite`, `Organization` y un `Dataset` por conjunto de datos en la portada, `Legislation` en cada ley, `Person` en cada legislador y `BreadcrumbList` en las páginas internas.
 - `URL_PUBLICA` (opcional, por defecto `https://cule.ar`) es la base de las URLs canónicas.
+
+## Sitemap
+
+`/sitemap.xml` es un índice armado desde la base (`src/sitemap.ts`) que apunta a `/sitemaps/paginas.xml`, `leyes.xml`, `legisladores-{cámara}.xml` y `votaciones-{cámara}-{año}.xml`, cada URL con la fecha de su dato más nuevo. Se arma a lo sumo cada 6 horas. `robots.txt` lo anuncia.
 
 ## Correrlo local
 

@@ -5,6 +5,7 @@ import { FALTA_DATABASE_URL, pool } from "./db.js";
 import { gastoRouter } from "./gasto.js";
 import { leyesRouter } from "./leyes.js";
 import { servirPagina } from "./paginas.js";
+import { sitemapRouter } from "./sitemap.js";
 import { votacionesRouter } from "./votaciones.js";
 
 const app = express();
@@ -31,6 +32,8 @@ app.use("/api", (_req, res) => {
 
 // El front compilado (apps/web/dist): archivos con hash en el nombre. index.html no se sirve directo, lo arma paginas.ts.
 app.use(express.static(path.resolve(__dirname, "../../web/dist"), { index: false }));
+
+app.use(sitemapRouter);
 
 // Cualquier otra ruta (/, /senado, /votacion/..., /legislador/..., /ley/..., /acerca...): HTML con el contenido de la página.
 app.use(servirPagina);

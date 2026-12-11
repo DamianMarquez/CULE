@@ -24,3 +24,5 @@ User-agent: Perplexity-User
 User-agent: MistralAI-User
 Allow: /
 Disallow: /api/contacto
+
+Sitemap: https://cule.ar/sitemap.xml
