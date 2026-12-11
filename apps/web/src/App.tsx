@@ -17,6 +17,7 @@ import {
   useParametroDelLink,
   type Pantalla,
 } from "./navegacion";
+import { Acerca } from "./secciones/Acerca";
 import { Actividad } from "./secciones/Actividad";
 import { Bloques } from "./secciones/Bloques";
 import { AvisoLegal } from "./secciones/AvisoLegal";
@@ -27,6 +28,7 @@ import { Gasto } from "./secciones/Gasto";
 import { Legisladores } from "./secciones/Legisladores";
 import { Leyes } from "./secciones/Leyes";
 import { Portada } from "./secciones/Portada";
+import { Presentacion } from "./secciones/Presentacion";
 import { Presentismo } from "./secciones/Presentismo";
 import { Proximamente } from "./secciones/Proximamente";
 import { Votacion } from "./secciones/Votacion";
@@ -36,6 +38,7 @@ const ANIO_ACTUAL = anioActualArgentina();
 
 const MENU: { pantalla: Pantalla; nombre: string }[] = [
   { pantalla: "tablero", nombre: "Tablero" },
+  { pantalla: "acerca", nombre: "Acerca de" },
   { pantalla: "proximamente", nombre: "Próximamente" },
   { pantalla: "contacto", nombre: "Contacto" },
   { pantalla: "aviso-legal", nombre: "Aviso legal" },
@@ -95,6 +98,7 @@ function Tablero() {
 
   return (
     <>
+      <Presentacion />
       <div className="filtro-anios">
         <SelectorCamara camara={camara} onCambio={cambiarCamaraDelLink} />
         <SelectorAnios disponibles={aniosDisponibles(seleccionados, datos, gasto, leyes)} seleccionados={seleccionados} anioActual={ANIO_ACTUAL} onCambio={cambiarAniosDelLink} />
@@ -173,14 +177,15 @@ export function App() {
 
       <main>
         {pantalla === "tablero" && <Tablero />}
+        {pantalla === "acerca" && <Acerca />}
         {pantalla === "proximamente" && <Proximamente />}
         {pantalla === "contacto" && <Contacto />}
         {pantalla === "aviso-legal" && <AvisoLegal />}
       </main>
 
       <footer className="pie">
-        Cule.ar es un proyecto independiente que solo muestra información pública. Cada dato tiene el link a su fuente
-        original, que es la que vale. <a href={rutaDe("aviso-legal")}>Aviso legal</a>.
+        CULE.AR es un proyecto independiente, sin vínculo con ningún partido político, que solo muestra información
+        pública. Cada dato tiene el link a su fuente original, que es la que vale. <a href={rutaDe("aviso-legal")}>Aviso legal</a>.
       </footer>
     </>
   );

@@ -62,13 +62,10 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
   background: var(--fondo);
   border-block: 1px solid var(--grilla);
 }
-.filtro-anios { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; }
+.filtro-anios { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .opciones-montos { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.875rem; }
 .opciones-montos__completos { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
 .marca { font-weight: 800; font-size: 1.25rem; text-decoration: none; color: var(--texto); }
-.selector-anios { display: flex; flex-direction: column; gap: 4px; flex: 1 1 320px; min-width: 0; }
-.selector-anios__chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
-.selector-anios__atajos { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { flex-shrink: 0; }
 .chip, .atajo {
   font: inherit;
@@ -96,7 +93,7 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 
 /* Portada */
 .portada { padding-block: 40px 24px; }
-.portada h1 { font-size: clamp(1.75rem, 4vw, 2.75rem); max-width: 24ch; }
+.portada h2 { font-size: clamp(1.75rem, 4vw, 2.75rem); max-width: 24ch; }
 .portada__bajada { color: var(--texto-secundario); margin: 8px 0 24px; }
 .aclaracion { margin: 20px 0 0; padding: 12px 16px; border-left: 3px solid var(--acento); background: var(--superficie); border-radius: 0 var(--radio) var(--radio) 0; }
 
@@ -265,4 +262,76 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 .bloques-votacion__nombre small { font-weight: 400; color: var(--texto-secundario); }
 @media (max-width: 600px) {
   .bloques-votacion li { grid-template-columns: 1fr; }
+}
+
+/* Selector de años: período seguido (desde / hasta); atajos y años sueltos en un panel que cuelga de la barra */
+.selector-anios { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; font-size: 0.875rem; }
+.selector-anios label { display: flex; align-items: center; gap: 6px; color: var(--texto-secundario); }
+.selector-anios select {
+  font: inherit;
+  font-weight: 600;
+  padding: 4px 8px;
+  border: 1px solid var(--grilla);
+  border-radius: 8px;
+  background: var(--superficie);
+  color: var(--texto);
+}
+.selector-anios__atajos { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 10px -8px; }
+.atajo[aria-pressed="true"] { color: var(--texto); font-weight: 600; background: var(--hover); }
+.selector-anios__sueltos summary { cursor: pointer; list-style: none; color: var(--acento); padding: 4px 8px; border-radius: 8px; }
+.selector-anios__sueltos summary::-webkit-details-marker { display: none; }
+.selector-anios__sueltos summary::after { content: " ▾"; }
+.selector-anios__sueltos[open] summary { background: var(--hover); }
+.selector-anios__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100vw - 40px);
+  padding: 12px 14px;
+  background: var(--superficie);
+  border: 1px solid var(--grilla);
+  border-radius: var(--radio);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.selector-anios__panel .nota { margin: 0 0 8px; padding-top: 10px; border-top: 1px solid var(--grilla); }
+.decadas { display: flex; flex-direction: column; gap: 6px; overflow-x: auto; }
+.decadas__fila { display: grid; grid-template-columns: 56px repeat(10, 58px); gap: 4px; align-items: center; }
+.decadas__nombre { font: inherit; font-weight: 600; text-align: left; padding: 4px 6px; border: 0; border-radius: 6px; background: none; color: var(--texto-secundario); cursor: pointer; }
+.decadas__nombre:hover, .decadas__nombre[aria-pressed="true"] { color: var(--texto); background: var(--hover); }
+.decadas__anio { grid-column: var(--columna); position: relative; padding-inline: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.decadas__en-curso { position: absolute; top: 3px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--serie-2); }
+.filtro-anios .opciones-montos { margin-left: auto; }
+
+/* Presentación: identidad y los cuatro pilares */
+.presentacion { padding-block: 40px 28px; }
+.presentacion__nombre { margin: 0 0 8px; color: var(--texto-secundario); font-size: 0.9375rem; letter-spacing: 0.02em; }
+.presentacion__nombre strong { color: var(--texto); letter-spacing: 0.08em; }
+.presentacion h1 { font-size: clamp(2rem, 5vw, 3.25rem); letter-spacing: -0.01em; }
+.presentacion__bajada { max-width: 62ch; margin: 12px 0 0; font-size: 1.125rem; }
+.presentacion__cierre { margin: 8px 0 0; color: var(--texto-secundario); }
+.pilares { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 28px; }
+.pilar { display: flex; flex-direction: column; gap: 8px; padding: 18px; background: var(--superficie); border: 1px solid var(--grilla); border-radius: var(--radio); }
+.pilar__encabezado { display: flex; justify-content: space-between; align-items: center; }
+.pilar__icono { width: 30px; height: 30px; fill: none; stroke: var(--acento); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pilar__numero { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--texto-secundario); }
+.pilar h2 { font-size: 1.125rem; }
+.pilar__lista { margin: 0; padding-left: 18px; font-size: 0.875rem; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.pilar__falta { color: var(--texto-secundario); }
+.pilar__falta .etiqueta { margin-left: 0; text-decoration: none; }
+.pilar__ir { align-self: flex-start; margin-top: 4px; font: inherit; font-weight: 600; font-size: 0.875rem; padding: 0; border: 0; background: none; color: var(--acento); cursor: pointer; }
+.pilar__ir:hover { text-decoration: underline; }
+
+/* Principios (Acerca de) */
+.principios { margin: 12px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.principios__item { display: grid; grid-template-columns: 140px 1fr; gap: 4px 16px; padding: 10px 14px; background: var(--superficie); border: 1px solid var(--grilla); border-radius: 8px; }
+.principios dt { font-weight: 700; }
+.principios dd { margin: 0; }
+@media (max-width: 600px) {
+  .principios__item { grid-template-columns: 1fr; }
+  .selector-anios__panel { width: calc(100vw - 40px); }
+  .decadas__fila { grid-template-columns: 46px repeat(5, minmax(0, 1fr)); }
+  .decadas__nombre { grid-row: span 2; align-self: start; }
+  .decadas__anio { grid-column: var(--columna-celular); }
 }

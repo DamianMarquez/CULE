@@ -3,7 +3,7 @@ import type { Camara } from "./camaras";
 
 // Pantallas del sitio, con rutas por hash (#/proximamente) para servir todo como archivos estáticos.
 // El tablero guarda los años elegidos en el link (#/?anios=2024,2025), así se puede compartir la vista exacta.
-const PANTALLAS = ["tablero", "proximamente", "contacto", "aviso-legal"] as const;
+const PANTALLAS = ["tablero", "acerca", "proximamente", "contacto", "aviso-legal"] as const;
 export type Pantalla = (typeof PANTALLAS)[number];
 
 export const rutaDe = (pantalla: Pantalla) => (pantalla === "tablero" ? "#/" : `#/${pantalla}`);
