@@ -28,3 +28,6 @@ export function anioActualArgentina(): number {
   const anio = new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
   return Number(anio);
 }
+
+// Número entero positivo de un parámetro de la URL (id, acta, número de ley); null si no es válido.
+export const leerId = (valor: unknown) => (typeof valor === "string" && /^\d{1,9}$/.test(valor) ? Number(valor) : null);

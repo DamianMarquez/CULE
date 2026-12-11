@@ -14,15 +14,24 @@ Tablero en React + TypeScript (Vite) con gráficos de Recharts. Lee todo del BFF
 - **Por votación** (ventana): resultado, barra por bloque, cómo votó cada legislador y acta oficial.
 - **Detalle de votaciones** para periodistas: cada votación del año con búsqueda por título, "Por bloque" y el link a su acta oficial.
 
-Cámara, bloque, legislador y votación quedan en el link (`#/?anios=2025&camara=senado&bloque=...&legislador=...&acta=...`), así cualquier vista se comparte.
+Cada vista tiene su URL real, así se comparte y aparece en los buscadores (`src/navegacion.ts`):
+
+- `/` y `/senado`: tablero de cada cámara.
+- `/votacion/diputados/4512`: una votación (ventana sobre el tablero).
+- `/legislador/senado/123-perez-ana`: ficha de un legislador (manda el número; el nombre es para leerla).
+- `/ley/27702`: ficha de una ley (ventana sobre el tablero).
+- Años y bloque van como parámetros: `/senado?anios=2024,2025&bloque=...`.
+
+Los links internos son `<a href>` reales y navegan sin recargar. Los links viejos con `#/...` se pasan solos a la ruta nueva.
+En producción el BFF devuelve cada una de estas rutas con el contenido principal ya escrito en el HTML (`apps/bff/src/paginas.ts`).
 
 Cada bloque con datos muestra el link a su fuente original; las no oficiales llevan la etiqueta "No oficial".
 
-Pantallas aparte (rutas por hash, así todo se sirve como archivos estáticos):
+Pantallas aparte:
 
-- `#/acerca`: qué es CULE, su independencia y sus principios (neutralidad, transparencia, claridad, contexto, trazabilidad).
-- `#/proximamente`: recorrido de proyectos, estado de las leyes, artículos que modifican otras leyes, sueldos de cada legislador y datos de mandatos, con la fuente prevista de cada uno. Sin números inventados.
-- `#/aviso-legal`: proyecto independiente, solo muestra información pública, la fuente original es la que vale.
+- `/acerca`: qué es CULE, su independencia y sus principios (neutralidad, transparencia, claridad, contexto, trazabilidad).
+- `/proximamente`: recorrido de proyectos, estado de las leyes, artículos que modifican otras leyes, sueldos de cada legislador y datos de mandatos, con la fuente prevista de cada uno. Sin números inventados.
+- `/aviso-legal`: proyecto independiente, solo muestra información pública, la fuente original es la que vale.
 
 ## Correrlo local
 

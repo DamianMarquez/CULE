@@ -1,42 +1,139 @@
 import { useSyncExternalStore } from "react";
 import type { Camara } from "./camaras";
+import { normalizar } from "./formato";
 
-// Pantallas del sitio, con rutas por hash (#/proximamente) para servir todo como archivos estáticos.
-// El tablero guarda los años elegidos en el link (#/?anios=2024,2025), así se puede compartir la vista exacta.
-const PANTALLAS = ["tablero", "acerca", "proximamente", "contacto", "aviso-legal"] as const;
+// Rutas reales, para que cada votación, legislador y ley tenga su propia página en los buscadores:
+//   /  y  /senado                    tablero de cada cámara
+//   /votacion/diputados/4512         una votación (acta de la cámara)
+//   /legislador/senado/123-perez-ana una ficha (id del legislador; el nombre es solo para leerla)
+//   /ley/27702                       una ley
+//   /acerca, /contacto, ...          páginas fijas
+// Lo que no tiene página propia (años, bloque) viaja como parámetro: /senado?anios=2024,2025&bloque=...
+// El BFF (apps/bff/src/paginas.ts) reconoce las mismas rutas para armar el HTML de cada una.
+const PANTALLAS = ["tablero", "acerca", "proximamente", "contacto", "aviso-legal", "no-encontrada"] as const;
 export type Pantalla = (typeof PANTALLAS)[number];
+const FIJAS: Pantalla[] = ["acerca", "proximamente", "contacto", "aviso-legal"];
 
-export const rutaDe = (pantalla: Pantalla) => (pantalla === "tablero" ? "#/" : `#/${pantalla}`);
+type Parametro = "anios" | "camara" | "bloque" | "legislador" | "acta" | "ley";
 
-function partesDelHash(hash: string): { ruta: string; parametros: URLSearchParams } {
-  const [ruta, consulta = ""] = hash.replace(/^#\/?/, "").split("?");
-  return { ruta, parametros: new URLSearchParams(consulta) };
+export const rutaDe = (pantalla: Pantalla) => (pantalla === "tablero" ? "/" : `/${pantalla}`);
+
+// "PÉREZ, Ana María" -> "perez-ana-maria". El BFF usa la misma regla para la URL canónica.
+export const slugDe = (texto: string) =>
+  normalizar(texto)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+const esCamara = (valor: string) => valor === "diputados" || valor === "senado";
+
+interface Ubicacion {
+  pantalla: Pantalla;
+  parametros: URLSearchParams;
 }
+
+// Lo que dice el camino manda sobre lo que diga la consulta.
+function leerUbicacion(camino: string, consulta: string): Ubicacion {
+  const parametros = new URLSearchParams(consulta);
+  const partes = camino.split("/").filter(Boolean).map(decodeURIComponent);
+  const [primera, segunda, tercera] = partes;
+  const tablero = (fijar: Partial<Record<Parametro, string>>): Ubicacion => {
+    for (const [nombre, valor] of Object.entries(fijar)) parametros.set(nombre, valor);
+    return { pantalla: "tablero", parametros };
+  };
+
+  if (partes.length === 0) return tablero({});
+  if (partes.length === 1 && primera === "senado") return tablero({ camara: "senado" });
+  if (partes.length === 3 && primera === "votacion" && esCamara(segunda) && /^\d+$/.test(tercera)) {
+    return tablero({ camara: segunda, acta: tercera });
+  }
+  if (partes.length === 3 && primera === "legislador" && esCamara(segunda) && /^\d+(-[a-z0-9-]*)?$/.test(tercera)) {
+    return tablero({ camara: segunda, legislador: tercera });
+  }
+  if (partes.length === 2 && primera === "ley" && /^\d+$/.test(segunda)) return tablero({ ley: segunda });
+  const fija = FIJAS.find((pantalla) => partes.length === 1 && pantalla === primera);
+  return { pantalla: fija ?? "no-encontrada", parametros };
+}
+
+// Arma la URL del tablero: la votación, el legislador o la ley abiertos van en el camino (en ese orden); el resto, en la consulta.
+function urlDelTablero(entrada: URLSearchParams): string {
+  const parametros = new URLSearchParams(entrada);
+  const camara = parametros.get("camara") === "senado" ? "senado" : "diputados";
+  const [acta, legislador, ley] = (["acta", "legislador", "ley"] as const).map((nombre) => parametros.get(nombre));
+  for (const nombre of ["camara", "acta", "legislador", "ley"]) parametros.delete(nombre);
+
+  let camino: string;
+  if (acta) camino = `/votacion/${camara}/${acta}`;
+  else if (legislador) camino = `/legislador/${camara}/${legislador}`;
+  else if (ley) camino = `/ley/${ley}`;
+  else camino = camara === "senado" ? "/senado" : "/";
+
+  if (acta && legislador) parametros.set("legislador", legislador);
+  if ((acta || legislador) && ley) parametros.set("ley", ley);
+  if (!acta && !legislador && ley && camara === "senado") parametros.set("camara", camara);
+  const consulta = parametros.toString().replaceAll("%2C", ",");
+  return consulta ? `${camino}?${consulta}` : camino;
+}
+
+// Los links viejos usaban # (#/acerca, #/?camara=senado&acta=123): se pasan a la ruta nueva antes de mostrar nada.
+if (window.location.hash.startsWith("#/")) {
+  const [ruta, consulta = ""] = window.location.hash.slice(2).split("?");
+  const fija = FIJAS.find((pantalla) => pantalla === ruta);
+  window.history.replaceState(null, "", fija ? rutaDe(fija) : urlDelTablero(new URLSearchParams(consulta)));
+}
+
+// Navegación sin recargar: avisa a los suscriptos con un evento propio y con popstate (atrás / adelante).
+const CAMBIO = "cule:navegacion";
 
 function suscribir(avisar: () => void) {
-  window.addEventListener("hashchange", avisar);
-  return () => window.removeEventListener("hashchange", avisar);
+  window.addEventListener("popstate", avisar);
+  window.addEventListener(CAMBIO, avisar);
+  return () => {
+    window.removeEventListener("popstate", avisar);
+    window.removeEventListener(CAMBIO, avisar);
+  };
 }
 
-const hashActual = () => window.location.hash;
+const urlActual = () => window.location.pathname + window.location.search;
+
+function useUbicacion(): Ubicacion {
+  const url = useSyncExternalStore(suscribir, urlActual);
+  const [camino, consulta = ""] = url.split("?");
+  return leerUbicacion(camino, consulta);
+}
 
 // Última vista antes de ir a Contacto (con los años elegidos), para saber de qué dato nos escriben.
 let vistaAnterior = "";
-window.addEventListener("hashchange", (evento) => {
-  if (!evento.oldURL.includes(rutaDe("contacto"))) vistaAnterior = evento.oldURL;
+let vistaActual = window.location.href;
+suscribir(() => {
+  if (!vistaActual.includes(rutaDe("contacto"))) vistaAnterior = vistaActual;
+  vistaActual = window.location.href;
 });
 export const leerVistaAnterior = () => vistaAnterior;
 
-export function usePantalla(): Pantalla {
-  const { ruta } = partesDelHash(useSyncExternalStore(suscribir, hashActual));
-  return PANTALLAS.find((pantalla) => pantalla === ruta) ?? "tablero";
+// Cambiar de página suma un paso al botón "atrás"; cambiar solo parámetros (años, bloque) lo reemplaza.
+function navegar(url: string) {
+  if (url === urlActual()) return;
+  const mismaPagina = url.split("?")[0] === window.location.pathname;
+  window.history[mismaPagina ? "replaceState" : "pushState"](null, "", url);
+  window.dispatchEvent(new Event(CAMBIO));
 }
 
-// Lo que el tablero guarda en el link, así cualquier vista (años, cámara, bloque, legislador, votación) se puede compartir.
-type Parametro = "anios" | "camara" | "bloque" | "legislador" | "acta";
+// Los <a href="/..."> internos navegan sin recargar la página. /api y las descargas siguen siendo pedidos normales.
+document.addEventListener("click", (evento) => {
+  if (evento.defaultPrevented || evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
+  const enlace = evento.target instanceof Element ? evento.target.closest("a") : null;
+  if (!enlace || enlace.target || enlace.hasAttribute("download") || enlace.origin !== window.location.origin) return;
+  if (enlace.pathname.startsWith("/api/")) return;
+  evento.preventDefault();
+  navegar(enlace.pathname + enlace.search);
+});
+
+export function usePantalla(): Pantalla {
+  return useUbicacion().pantalla;
+}
 
 export function useParametroDelLink(nombre: Parametro): string | null {
-  return partesDelHash(useSyncExternalStore(suscribir, hashActual)).parametros.get(nombre);
+  return useUbicacion().parametros.get(nombre);
 }
 
 // Años del link, ordenados y sin repetir; vacío si no hay o no son válidos.
@@ -50,16 +147,28 @@ export function useCamaraDelLink(): Camara {
   return useParametroDelLink("camara") === "senado" ? "senado" : "diputados";
 }
 
-// Cambia solo los parámetros indicados (null los quita). Reemplaza la entrada del historial (elegir no suma pasos al
-// botón "atrás") y avisa a los suscriptos.
-export function cambiarLink(cambios: Partial<Record<Parametro, string | null>>) {
-  const { parametros } = partesDelHash(window.location.hash);
+// El legislador va en el link como "123-perez-ana": manda el número.
+export const idDelLegislador = (valor: string | null) => (valor ? Number.parseInt(valor, 10) || null : null);
+export const legisladorEnLink = (id: number, nombre: string) => `${id}-${slugDe(nombre)}`;
+
+export type Cambios = Partial<Record<Parametro, string | null>>;
+
+// URL del tablero con solo los parámetros indicados cambiados (null los quita), para usar como href.
+export function urlConCambios(cambios: Cambios): string {
+  const { parametros } = leerUbicacion(window.location.pathname, window.location.search);
   for (const [nombre, valor] of Object.entries(cambios)) {
     if (valor === null) parametros.delete(nombre);
     else parametros.set(nombre, valor);
   }
-  window.history.replaceState(null, "", `#/?${parametros.toString().replaceAll("%2C", ",")}`);
-  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  return urlDelTablero(parametros);
+}
+
+export const cambiarLink = (cambios: Cambios) => navegar(urlConCambios(cambios));
+
+// Para un href que mantiene la URL al día cuando cambian los años o la cámara.
+export function useUrlConCambios(cambios: Cambios): string {
+  useUbicacion();
+  return urlConCambios(cambios);
 }
 
 export const cambiarAniosDelLink = (anios: number[]) => cambiarLink({ anios: anios.join(",") });

@@ -14,6 +14,7 @@ Las conexiones del tablero quedan en modo solo lectura: no pueden escribir aunqu
 | `GET /api/gasto/resumen?anios=2024,2025` | Gasto del Poder Legislativo por año (Presupuesto Abierto): Congreso (cámaras + servicios comunes) vigente y devengado, por cámara, por inciso, por servicio, organismos externos aparte, el factor para pasar a pesos constantes (IPC INDEC) y las referencias de cada año para otras vistas: dólar oficial promedio, PBI y gasto total del Estado. Fuentes del gasto y de cada indicador por separado. Sin `anios`, todos. |
 | `GET /api/votaciones/presentismo?anios=2024,2025` | Por legislador: votaciones en las que figura y cuántas tiene como ausente, con las fuentes. `anios` es obligatorio. |
 | `GET /api/leyes/resumen?anios=2024,2025` | Por año de sanción (InfoLEG): leyes publicadas, artículos sumados, leyes sin conteo y los números de ley sin publicar (huecos en la numeración, lo habitual es un veto total). Sin `anios`, todos. |
+| `GET /api/leyes/27702` | Ficha de una ley publicada (mismos campos que el detalle). 404 si no está. |
 | `GET /api/leyes?anio=2025` | Capa de detalle: cada ley del año (número, fechas de sanción y Boletín Oficial, título, resumen, artículos) con `urlTexto`, su texto original en argentina.gob.ar. |
 | `POST /api/contacto` | Guarda un mensaje del formulario de contacto en la tabla `contacto` (única escritura del BFF, con su propio pool). Cuerpo JSON: `tipo` (`error_en_datos`, `dato_nuevo`, `sugerencia`, `prensa`, `otro`), `mensaje` (10 a 5000 caracteres) y opcionales `nombre`, `email`, `pagina`. Límite: 5 mensajes cada 10 minutos por IP y 100 por hora en total. |
 
@@ -23,6 +24,14 @@ Parámetros de `/api/votaciones/resumen` (opcionales):
 - `anios`: lista separada por comas, por ejemplo `anios=2024,2025,2026`. Sin este parámetro trae todos los años.
 
 El año se cuenta en hora argentina. Cada año trae su lista `fuentes` (nombre, organismo, URL, si es oficial y cuándo se descargó), para mostrarla siempre al lado del dato.
+
+## Páginas (HTML desde el servidor)
+
+Fuera de `/api`, cada ruta del sitio (`/`, `/senado`, `/votacion/diputados/4512`, `/legislador/senado/123-perez-ana`, `/ley/27702`, `/acerca`, ...) se devuelve con `apps/web/dist/index.html` completado por `src/paginas.ts`: título, descripción, `canonical`, Open Graph y, dentro de `#raiz`, el contenido principal en HTML (para buscadores y para las IA, que no ejecutan JavaScript). React monta encima con la vista interactiva.
+
+- Ruta desconocida o dato inexistente: 404 con `noindex`. Legislador con el nombre mal escrito en la URL: 301 a la URL canónica.
+- Cada página se arma a lo sumo una vez por hora (caché en memoria). Si la base no responde: 503 con la app sola.
+- `URL_PUBLICA` (opcional, por defecto `https://cule.ar`) es la base de las URLs canónicas.
 
 ## Correrlo local
 

@@ -3,7 +3,7 @@ import { usePedido, type Votacion, type VotacionesDelAnio } from "../api";
 import { Seccion } from "../componentes/Seccion";
 import { CAMARAS, type Camara } from "../camaras";
 import { formatearFecha, formatearNumero, normalizar } from "../formato";
-import { cambiarLink } from "../navegacion";
+import { EnlaceTablero } from "../componentes/EnlaceTablero";
 
 interface Props {
   camara: Camara;
@@ -98,9 +98,7 @@ export function DetalleVotaciones({ camara, anios }: Props) {
                     <td className="tabla__numero">{formatearNumero(votacion.abstenciones)}</td>
                     <td className="tabla__numero">{formatearNumero(votacion.ausentes)}</td>
                     <td className="tabla__acta" title={`Período ${votacion.periodo}, reunión ${votacion.reunion}`}>
-                      <button type="button" className="enlace" onClick={() => cambiarLink({ acta: String(votacion.actaId) })}>
-                        Por bloque
-                      </button>
+                      <EnlaceTablero cambios={{ acta: String(votacion.actaId) }}>Por bloque</EnlaceTablero>
                       {" · "}
                       <a href={votacion.urlActaOficial} target="_blank" rel="noreferrer">
                         Acta {votacion.actaId} ↗

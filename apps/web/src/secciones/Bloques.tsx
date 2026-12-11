@@ -3,7 +3,8 @@ import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
 import { CAMARAS, type Camara } from "../camaras";
 import { describirAnios, formatearNumero, formatearPorcentaje } from "../formato";
-import { cambiarLink, irASeccion, useParametroDelLink } from "../navegacion";
+import { EnlaceTablero } from "../componentes/EnlaceTablero";
+import { cambiarLink, irASeccion, legisladorEnLink, useParametroDelLink } from "../navegacion";
 
 interface Props {
   camara: Camara;
@@ -20,11 +21,6 @@ function Medidor({ parte, total }: { parte: number; total: number }) {
     </span>
   );
 }
-
-const elegirLegislador = (id: number) => {
-  cambiarLink({ legislador: String(id) });
-  irASeccion("legisladores");
-};
 
 function Integrantes({ camara, anios, nombre }: Props & { nombre: string }) {
   const textos = CAMARAS[camara];
@@ -60,7 +56,7 @@ function Integrantes({ camara, anios, nombre }: Props & { nombre: string }) {
                 {pedido.datos.integrantes.map((integrante) => (
                   <tr key={integrante.id}>
                     <td>
-                      <button type="button" className="enlace" onClick={() => elegirLegislador(integrante.id)}>{integrante.nombre}</button>
+                      <EnlaceTablero cambios={{ legislador: legisladorEnLink(integrante.id, integrante.nombre) }}>{integrante.nombre}</EnlaceTablero>
                     </td>
                     <td>{integrante.distrito ?? "—"}</td>
                     <td className="tabla__numero">{formatearNumero(integrante.votaciones)}</td>
