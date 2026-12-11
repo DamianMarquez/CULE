@@ -37,7 +37,7 @@ export function Portada({ anios, camara, filas, gasto, primerAnioGasto, leyes, f
 
   return (
     <section className="portada" aria-labelledby="portada-titulo">
-      <h1 id="portada-titulo">¿Cuánto cuesta el Congreso y qué produce?</h1>
+      <h2 id="portada-titulo">¿Cuánto cuesta el Congreso y qué produce?</h2>
       <p className="portada__bajada">
         {periodo}. Datos públicos, cada uno con su fuente a la vista.
       </p>
