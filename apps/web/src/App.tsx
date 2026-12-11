@@ -184,7 +184,7 @@ export function App() {
       </main>
 
       <footer className="pie">
-        CULE es un proyecto independiente, sin vínculo con ningún partido político, que solo muestra información
+        CULE.AR es un proyecto independiente, sin vínculo con ningún partido político, que solo muestra información
         pública. Cada dato tiene el link a su fuente original, que es la que vale. <a href={rutaDe("aviso-legal")}>Aviso legal</a>.
       </footer>
     </>

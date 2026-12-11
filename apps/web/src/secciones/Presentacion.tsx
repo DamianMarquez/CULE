@@ -84,11 +84,11 @@ export function Presentacion() {
   return (
     <section className="presentacion" aria-labelledby="presentacion-titulo">
       <p className="presentacion__nombre">
-        <strong>CULE</strong> · Control Unificado Legislativo y Económico
+        <strong>CULE.AR</strong> · Control Unificado Legislativo y Económico
       </p>
       <h1 id="presentacion-titulo">Lo que votan. Lo que cuesta.</h1>
       <p className="presentacion__bajada">
-        Plataforma ciudadana de transparencia legislativa. CULE te permite conocer qué hacen los diputados y senadores,
+        Plataforma ciudadana de transparencia legislativa. CULE.AR te permite conocer qué hacen los diputados y senadores,
         cómo votan las leyes y cuánto cuesta mantener el Congreso argentino.
       </p>
       <p className="presentacion__cierre">
