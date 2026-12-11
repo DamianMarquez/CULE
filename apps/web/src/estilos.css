@@ -108,6 +108,7 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 .numero-grande__detalle { font-size: 0.8125rem; color: var(--texto-secundario); }
 
 /* Secciones */
+.seccion, .panel { scroll-margin-top: 120px; }
 .seccion { margin-block: 24px; padding: 24px; background: var(--superficie); border: 1px solid var(--grilla); border-radius: var(--radio); }
 .seccion h2 { font-size: 1.375rem; }
 .seccion__bajada { color: var(--texto-secundario); margin: 6px 0 20px; max-width: 75ch; }
@@ -213,3 +214,55 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
   cursor: pointer;
 }
 .boton:disabled { opacity: 0.6; cursor: progress; }
+
+/* Cámara elegida: va antes del filtro de años */
+.selector-camara { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* Votos: mismo color para cada opción en barras, leyendas y tablas */
+.voto--afirmativo { background: var(--serie-1); }
+.voto--negativo { background: var(--serie-2); }
+.voto--abstencion { background: var(--serie-4); }
+.voto--ausente { background: color-mix(in oklab, var(--texto-secundario) 45%, var(--superficie)); }
+.voto--presidente, .voto--sin_votar { background: var(--grilla); }
+.barra-votos { display: flex; gap: 2px; height: 16px; min-width: 24px; }
+.barra-votos__parte { min-width: 3px; border-radius: 3px; }
+.leyenda--envolver { flex-wrap: wrap; gap: 6px 16px; }
+
+/* Botón que se ve como link (abre una votación, un bloque o un legislador) */
+.enlace { font: inherit; padding: 0; border: 0; background: none; color: var(--acento); cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
+.enlace[aria-pressed="true"] { font-weight: 700; }
+.tabla__fila--elegida td { background: var(--hover); }
+
+/* Porcentaje con una barrita al lado */
+.medidor { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.medidor__barra { width: 64px; height: 8px; border-radius: 4px; background: var(--fondo); overflow: hidden; }
+.medidor__barra span { display: block; height: 100%; background: var(--serie-1); }
+
+/* Panel dentro de una sección: integrantes de un bloque, ficha de un legislador */
+.panel { margin-top: 20px; padding: 16px; border: 1px solid var(--grilla); border-radius: var(--radio); }
+.panel__encabezado, .ventana__encabezado { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.panel__encabezado h3 { font-size: 1.125rem; }
+.panel__subtitulo, .ventana__subtitulo { font-size: 1rem; margin: 20px 0 0; }
+.panel .numeros { margin-top: 16px; }
+.trayectoria { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.trayectoria li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.trayectoria .nota { margin: 0; }
+.sugerencias { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sugerencias li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.sugerencias .nota { margin: 0; }
+
+/* Vista por votación, en una ventana sobre el tablero */
+.ventana { width: min(880px, calc(100vw - 24px)); max-height: calc(100vh - 48px); padding: 24px; border: 1px solid var(--grilla); border-radius: var(--radio); background: var(--superficie); color: var(--texto); }
+.ventana::backdrop { background: rgba(0, 0, 0, 0.45); }
+.ventana h2 { font-size: 1.25rem; }
+.resultado { display: flex; flex-direction: column; gap: 2px; margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; background: var(--fondo); font-weight: 700; }
+.resultado span { font-weight: 400; font-size: 0.875rem; color: var(--texto-secundario); }
+.resultado--afirmativo { border-left: 4px solid var(--serie-1); }
+.resultado--negativo { border-left: 4px solid var(--serie-2); }
+.bloques-votacion { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.bloques-votacion li { display: grid; grid-template-columns: minmax(160px, 280px) 1fr; align-items: center; gap: 4px 16px; }
+.bloques-votacion__nombre { display: flex; flex-direction: column; font-size: 0.875rem; font-weight: 600; }
+.bloques-votacion__nombre small { font-weight: 400; color: var(--texto-secundario); }
+@media (max-width: 600px) {
+  .bloques-votacion li { grid-template-columns: 1fr; }
+}

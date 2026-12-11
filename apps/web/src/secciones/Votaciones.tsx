@@ -2,11 +2,14 @@ import type { ResumenAnio } from "../api";
 import { GraficoPorAnio } from "../componentes/GraficoPorAnio";
 import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
+import { CAMARAS, type Camara } from "../camaras";
 import { formatearNumero, formatearPorcentaje } from "../formato";
 
 interface Props {
   filas: ResumenAnio[];
-  aniosSinDatos: number[];
+  camara: Camara;
+  // Avisos de cobertura: años sin actas o con muy pocas.
+  avisos: string[];
   aclaracion: string;
   variosAnios: boolean;
   onElegirAnio: (anio: number) => void;
@@ -37,17 +40,17 @@ function DesgloseAnio({ fila }: { fila: ResumenAnio }) {
   );
 }
 
-export function Votaciones({ filas, aniosSinDatos, aclaracion, variosAnios, onElegirAnio }: Props) {
+export function Votaciones({ filas, camara, avisos, aclaracion, variosAnios, onElegirAnio }: Props) {
   return (
     <Seccion
       id="votaciones"
-      titulo={variosAnios ? "Votaciones a lo largo del tiempo" : "Cómo se votó en el año"}
-      bajada={`${aclaracion} Por ahora solo Diputados; el Senado se suma cuando carguemos sus datos. En el detalle, cada votación tiene el link a su acta oficial.`}
+      titulo={`${variosAnios ? "Votaciones a lo largo del tiempo" : "Cómo se votó en el año"} ${CAMARAS[camara].enLaCamara}`}
+      bajada={`${aclaracion} Más abajo, cada votación con cómo votó cada bloque y el link a su acta oficial.`}
       fuentes={filas.flatMap((fila) => fila.fuentes)}
     >
-      {aniosSinDatos.length > 0 && (
-        <p className="aviso">Sin votaciones cargadas para {aniosSinDatos.join(", ")}.</p>
-      )}
+      {avisos.map((aviso) => (
+        <p key={aviso} className="aviso">{aviso}</p>
+      ))}
       {variosAnios ? (
         <div className="graficos">
           <GraficoPorAnio

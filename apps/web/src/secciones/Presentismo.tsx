@@ -4,9 +4,12 @@ import { usePedido, type PresentismoLegisladores } from "../api";
 import { EJE_X, EJE_Y, TOOLTIP } from "../componentes/estiloGraficos";
 import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
-import { formatearNumero, formatearPorcentaje, normalizar } from "../formato";
+import { CAMARAS, type Camara } from "../camaras";
+import { formatearNumero, formatearPorcentaje, mediana, normalizar } from "../formato";
+import { cambiarLink, irASeccion } from "../navegacion";
 
 interface Props {
+  camara: Camara;
   anios: number[];
 }
 
@@ -34,19 +37,20 @@ type Medida = keyof typeof MEDIDAS;
 
 const TRAMOS = Array.from({ length: 10 }, (_, i) => `${i * 10}–${i * 10 + 10}%`);
 
-const mediana = (valores: number[]) => {
-  const orden = [...valores].sort((a, b) => a - b);
-  const medio = Math.floor(orden.length / 2);
-  return orden.length % 2 ? orden[medio] : (orden[medio - 1] + orden[medio]) / 2;
+const verFicha = (id: number) => {
+  cambiarLink({ legislador: String(id) });
+  irASeccion("legisladores");
 };
+
 const sumar = (legisladores: Legislador[], clave: "sesiones" | "sesionesParcial") =>
   legisladores.reduce((total, legislador) => total + legislador[clave], 0);
 
-export function Presentismo({ anios }: Props) {
+export function Presentismo({ camara, anios }: Props) {
+  const textos = CAMARAS[camara];
   const [busqueda, setBusqueda] = useState("");
   const [idMedida, setIdMedida] = useState<Medida>("votaciones");
   const medida = MEDIDAS[idMedida];
-  const pedido = usePedido<PresentismoLegisladores>(`/api/votaciones/presentismo?anios=${anios.join(",")}`);
+  const pedido = usePedido<PresentismoLegisladores>(`/api/votaciones/presentismo?camara=${camara}&anios=${anios.join(",")}`);
   const datos = pedido.estado === "listo" ? pedido.datos : null;
 
   const legisladores = (datos?.legisladores ?? [])
@@ -93,10 +97,10 @@ export function Presentismo({ anios }: Props) {
               etiqueta={`Ausencia mediana a ${medida.unidad}`}
               valor={Math.round(mediana(comparables.map((legislador) => legislador.proporcion)) * 100)}
               sufijo="%"
-              detalle="La mitad de los diputados está por debajo"
+              detalle={`La mitad de los ${textos.legisladores} está por debajo`}
             />
             <NumeroGrande
-              etiqueta="Diputados con más del 30% de ausencias"
+              etiqueta={`${textos.columnaPlural} con más del 30% de ausencias`}
               valor={comparables.filter((legislador) => legislador.proporcion > 0.3).length}
               detalle={`De ${formatearNumero(comparables.length)} con al menos ${medida.minimo} ${medida.unidad}`}
             />
@@ -104,21 +108,21 @@ export function Presentismo({ anios }: Props) {
               etiqueta="Sesiones a medias"
               valor={Math.round((sumar(comparables, "sesionesParcial") / sumar(comparables, "sesiones")) * 100)}
               sufijo="%"
-              detalle="De las veces que un diputado estuvo en una sesión, cuántas votó solo una parte"
+              detalle={`De las veces que un ${textos.legislador} estuvo en una sesión, cuántas votó solo una parte`}
             />
           </div>
 
           <figure className="grafico">
             <figcaption className="grafico__encabezado">
-              <h3>Cuántos diputados hay en cada tramo de ausencias a {medida.unidad}</h3>
+              <h3>Cuántos {textos.legisladores} hay en cada tramo de ausencias a {medida.unidad}</h3>
             </figcaption>
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={distribucion} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
                 <CartesianGrid vertical={false} stroke="var(--grilla)" />
                 <XAxis dataKey="tramo" {...EJE_X} interval={0} fontSize={11} />
                 <YAxis {...EJE_Y} allowDecimals={false} />
-                <Tooltip {...TOOLTIP} formatter={(valor) => [formatearNumero(Number(valor)), "Diputados"]} />
-                <Bar dataKey="legisladores" name="Diputados" fill="var(--serie-1)" radius={[4, 4, 0, 0]} maxBarSize={48} />
+                <Tooltip {...TOOLTIP} formatter={(valor) => [formatearNumero(Number(valor)), textos.columnaPlural]} />
+                <Bar dataKey="legisladores" name={textos.columnaPlural} fill="var(--serie-1)" radius={[4, 4, 0, 0]} maxBarSize={48} />
               </BarChart>
             </ResponsiveContainer>
           </figure>
@@ -129,20 +133,20 @@ export function Presentismo({ anios }: Props) {
         <>
           <div className="filtros">
             <label className="filtros__busqueda">
-              Buscar diputado{" "}
+              Buscar {textos.legislador}{" "}
               <input type="search" value={busqueda} onChange={(evento) => setBusqueda(evento.target.value)} placeholder="ej. apellido" />
             </label>
           </div>
           <p className="nota">
             Ordenado de más a menos ausencias a {medida.unidad}. Solo cuentan las sesiones con votación nominal: una sesión que se
-            cae por falta de quórum no tiene acta y no aparece. Todos los años salen de la misma fuente oficial (la Consulta de
-            Votaciones de Diputados), con el nombre que publica la Cámara.
+            cae por falta de quórum no tiene acta y no aparece. Todos los años salen de la misma fuente oficial de la Cámara, con
+            el nombre que publica.
           </p>
           <div className="tabla-contenedor">
             <table className="tabla">
               <thead>
                 <tr>
-                  <th>Diputado</th>
+                  <th>{textos.columna}</th>
                   <th className="tabla__numero">Votaciones</th>
                   <th className="tabla__numero">% ausente</th>
                   <th className="tabla__numero">Sesiones</th>
@@ -152,8 +156,10 @@ export function Presentismo({ anios }: Props) {
               </thead>
               <tbody>
                 {visibles.map((legislador) => (
-                  <tr key={legislador.nombre}>
-                    <td>{legislador.nombre}</td>
+                  <tr key={legislador.id}>
+                    <td>
+                      <button type="button" className="enlace" onClick={() => verFicha(legislador.id)}>{legislador.nombre}</button>
+                    </td>
                     <td className="tabla__numero">{formatearNumero(legislador.votaciones)}</td>
                     <td className="tabla__numero">{formatearPorcentaje(legislador.ausencias, legislador.votaciones)}</td>
                     <td className="tabla__numero">{formatearNumero(legislador.sesiones)}</td>

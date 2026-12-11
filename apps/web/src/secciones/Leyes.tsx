@@ -4,27 +4,37 @@ import { GraficoPorAnio } from "../componentes/GraficoPorAnio";
 import { useMontos } from "../componentes/montos";
 import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
+import { CAMARAS, type Camara } from "../camaras";
 import { formatearMontoCorto, formatearNumero } from "../formato";
 
 interface Props {
   leyes: ResumenLeyes;
   gasto: GastoAnio[];
   primerAnioGasto: number | null;
+  // Resumen de votaciones de la cámara elegida: de ahí salen sus sesiones.
   votaciones: ResumenAnio[];
+  camara: Camara;
   pesosConstantesDe: { anio: number } | null;
   anios: number[];
   onElegirAnio: (anio: number) => void;
 }
 
-// Un año con lo necesario para dividir: leyes y artículos (InfoLEG), gasto en pesos de hoy y sesiones de Diputados.
+// Un año con lo necesario para dividir: leyes y artículos (InfoLEG), gasto en pesos de hoy y sesiones de la cámara elegida.
 interface FilaCosto extends ResumenLeyesAnio {
   gastoCongreso: number | null;
-  gastoDiputados: number | null;
-  sesionesDiputados: number;
+  gastoCamara: number | null;
+  sesionesCamara: number;
 }
 
 // Se muestran siempre los tres juntos: cada división sola cuenta una historia parcial.
-const COSTOS: { clave: string; nombre: string; detalle: string; calcular: (fila: FilaCosto) => number | null }[] = [
+interface Costo {
+  clave: string;
+  nombre: string;
+  detalle: string;
+  calcular: (fila: FilaCosto) => number | null;
+}
+
+const costosDe = (camara: Camara): Costo[] => [
   {
     clave: "porLey",
     nombre: "Costo por ley",
@@ -39,15 +49,15 @@ const COSTOS: { clave: string; nombre: string; detalle: string; calcular: (fila:
   },
   {
     clave: "porSesion",
-    nombre: "Costo por sesión de Diputados",
-    detalle: "Gasto de Diputados dividido sus sesiones con votación nominal",
-    calcular: (fila) => dividir(fila.gastoDiputados, fila.sesionesDiputados),
+    nombre: `Costo por sesión ${CAMARAS[camara].deLaCamara}`,
+    detalle: `Gasto ${CAMARAS[camara].deLaCamara} dividido sus sesiones con votación nominal`,
+    calcular: (fila) => dividir(fila.gastoCamara, fila.sesionesCamara),
   },
 ];
 
 const dividir = (monto: number | null, divisor: number) => (monto === null || divisor === 0 ? null : monto / divisor);
 
-function armarFilas({ leyes, gasto, votaciones, anios }: Props): FilaCosto[] {
+function armarFilas({ leyes, gasto, votaciones, anios, camara }: Props): FilaCosto[] {
   return leyes.anios
     .filter((fila) => anios.includes(fila.anio))
     .map((fila) => {
@@ -56,13 +66,13 @@ function armarFilas({ leyes, gasto, votaciones, anios }: Props): FilaCosto[] {
       return {
         ...fila,
         gastoCongreso: delAnio && factor !== null ? delAnio.congreso.devengado * factor : null,
-        gastoDiputados: delAnio && factor !== null ? delAnio.porCamara.diputados * factor : null,
-        sesionesDiputados: votaciones.find((otra) => otra.anio === fila.anio)?.sesiones ?? 0,
+        gastoCamara: delAnio && factor !== null ? delAnio.porCamara[camara] * factor : null,
+        sesionesCamara: votaciones.find((otra) => otra.anio === fila.anio)?.sesiones ?? 0,
       };
     });
 }
 
-function DesgloseAnio({ fila, conGasto }: { fila: FilaCosto; conGasto: boolean }) {
+function DesgloseAnio({ fila, conGasto, costos }: { fila: FilaCosto; conGasto: boolean; costos: Costo[] }) {
   const { formatoDe } = useMontos();
   const promedio = fila.leyes - fila.sinConteo === 0 ? 0 : fila.articulos / (fila.leyes - fila.sinConteo);
   return (
@@ -76,7 +86,7 @@ function DesgloseAnio({ fila, conGasto }: { fila: FilaCosto; conGasto: boolean }
         <NumeroGrande etiqueta="Artículos" valor={fila.articulos} detalle={`${formatearNumero(promedio)} por ley en promedio`} />
       </div>
       <div className="numeros">
-        {COSTOS.map((costo) => {
+        {costos.map((costo) => {
           const valor = costo.calcular(fila);
           return valor === null ? null : (
             <NumeroGrande key={costo.clave} etiqueta={costo.nombre} valor={valor} formato={formatoDe("$")} moneda="$" detalle={costo.detalle} />
@@ -90,7 +100,8 @@ function DesgloseAnio({ fila, conGasto }: { fila: FilaCosto; conGasto: boolean }
 
 // Leyes del año, sus artículos y lo que cuesta cada una: el cruce de plata contra resultados.
 export function Leyes(props: Props) {
-  const { leyes, anios, primerAnioGasto, pesosConstantesDe, onElegirAnio } = props;
+  const { leyes, anios, primerAnioGasto, pesosConstantesDe, onElegirAnio, camara } = props;
+  const costos = costosDe(camara);
   const sinGasto = avisoSinGasto(anios, primerAnioGasto);
   const { formatoDe } = useMontos();
   const filas = armarFilas(props);
@@ -98,7 +109,7 @@ export function Leyes(props: Props) {
   const sinPublicar = filas.flatMap((fila) => fila.sinPublicar);
   const sinConteo = filas.reduce((total, fila) => total + fila.sinConteo, 0);
   // Cada gráfico de costo muestra solo los años en los que se puede calcular (con gasto y con divisor).
-  const filasDe = (costo: (typeof COSTOS)[number]) =>
+  const filasDe = (costo: Costo) =>
     filas.flatMap((fila) => {
       const valor = costo.calcular(fila);
       return valor === null ? [] : [{ anio: fila.anio, enCurso: fila.enCurso, valor }];
@@ -133,7 +144,7 @@ export function Leyes(props: Props) {
             series={[{ clave: "articulos", nombre: "Artículos", color: "var(--serie-3)" }]}
             onElegirAnio={onElegirAnio}
           />
-          {COSTOS.map((costo) => (
+          {costos.map((costo) => (
             <GraficoPorAnio
               key={costo.clave}
               titulo={`${costo.nombre} (pesos de ${pesosConstantesDe?.anio ?? "hoy"})`}
@@ -146,7 +157,7 @@ export function Leyes(props: Props) {
           ))}
         </div>
       ) : (
-        filas.map((fila) => <DesgloseAnio key={fila.anio} fila={fila} conGasto={primerAnioGasto !== null && fila.anio >= primerAnioGasto} />)
+        filas.map((fila) => <DesgloseAnio key={fila.anio} fila={fila} costos={costos} conGasto={primerAnioGasto !== null && fila.anio >= primerAnioGasto} />)
       )}
       {sinPublicar.length > 0 && (
         <p className="nota">
