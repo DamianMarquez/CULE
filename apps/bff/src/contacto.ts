@@ -1,26 +1,12 @@
 import { Router } from "express";
+import { crearLimite } from "./comun.js";
 import { poolContacto } from "./db.js";
 
 const TIPOS = ["error_en_datos", "dato_nuevo", "sugerencia", "prensa", "otro"] as const;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Límite contra el spam: pocos mensajes por IP y un tope total por hora. En memoria: se reinicia con el proceso.
-const VENTANA_IP_MS = 10 * 60_000;
-const MAXIMO_POR_IP = 5;
-const VENTANA_TOTAL_MS = 60 * 60_000;
-const MAXIMO_TOTAL = 100;
-const enviosPorIp = new Map<string, number[]>();
-let enviosTotales: number[] = [];
-
-function superaElLimite(ip: string): boolean {
-  const ahora = Date.now();
-  const recientes = (enviosPorIp.get(ip) ?? []).filter((momento) => ahora - momento < VENTANA_IP_MS);
-  enviosTotales = enviosTotales.filter((momento) => ahora - momento < VENTANA_TOTAL_MS);
-  if (recientes.length >= MAXIMO_POR_IP || enviosTotales.length >= MAXIMO_TOTAL) return true;
-  enviosPorIp.set(ip, [...recientes, ahora]);
-  enviosTotales.push(ahora);
-  return false;
-}
+// Límite contra el spam: 5 mensajes cada 10 minutos por IP y 100 por hora en total.
+const superaElLimite = crearLimite({ ventanaIpMs: 10 * 60_000, maximoPorIp: 5, ventanaTotalMs: 60 * 60_000, maximoTotal: 100 });
 
 // Texto opcional: recortado, null si viene vacío, undefined si no es texto o se pasa del largo.
 function textoOpcional(valor: unknown, largoMaximo: number): string | null | undefined {

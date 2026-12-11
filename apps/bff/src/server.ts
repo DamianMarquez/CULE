@@ -5,6 +5,7 @@ import { descargasRouter } from "./descargas.js";
 import { FALTA_DATABASE_URL, pool } from "./db.js";
 import { gastoRouter } from "./gasto.js";
 import { leyesRouter } from "./leyes.js";
+import { mcpRouter } from "./mcp.js";
 import { servirPagina } from "./paginas.js";
 import { sitemapRouter } from "./sitemap.js";
 import { votacionesRouter } from "./votaciones.js";
@@ -29,6 +30,8 @@ app.use("/api/leyes", leyesRouter);
 app.use("/api/contacto", express.json({ limit: "20kb" }), contactoRouter);
 // Descargas (/datos/*.csv|json) y su catálogo (/api/datos).
 app.use(descargasRouter);
+// Servidor MCP público de solo lectura (/mcp) para asistentes de IA.
+app.use(mcpRouter);
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "No existe" });
 });

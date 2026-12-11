@@ -1,5 +1,8 @@
+import { useEffect } from "react";
 import { usePedido, type ArchivoDeDatos, type CatalogoDeDatos } from "../api";
 import { CAMARAS } from "../camaras";
+
+const URL_MCP = `${window.location.origin}/mcp`;
 
 const Enlaces = ({ archivo, texto }: { archivo: ArchivoDeDatos; texto: string }) => (
   <>
@@ -10,6 +13,12 @@ const Enlaces = ({ archivo, texto }: { archivo: ArchivoDeDatos; texto: string })
 // Datos abiertos: cada conjunto en CSV y JSON, agrupado por cámara, con sus columnas y la licencia.
 export function Datos() {
   const pedido = usePedido<CatalogoDeDatos>("/api/datos");
+  const listo = pedido.estado === "listo";
+
+  // /datos#mcp: el ancla existe recién cuando llega el catálogo.
+  useEffect(() => {
+    if (listo && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [listo]);
 
   return (
     <section className="pagina pagina--texto" aria-labelledby="datos-titulo">
@@ -71,6 +80,19 @@ export function Datos() {
               </div>
             );
           })}
+          <h2 id="mcp">Para asistentes de IA (MCP)</h2>
+          <p>
+            Claude, ChatGPT y otros asistentes pueden consultar estos datos directamente, con la fuente oficial de cada uno, conectándose a{" "}
+            <code>{URL_MCP}</code> (servidor MCP público, de solo lectura y sin registro).
+          </p>
+          <ul>
+            <li>Claude: Configuración › Conectores › Agregar conector personalizado, y pegá la dirección.</li>
+            <li>ChatGPT: con el modo desarrollador activado, creá una aplicación con esa dirección.</li>
+            <li>
+              Claude Code: <code>claude mcp add --transport http cule {URL_MCP}</code>
+            </li>
+          </ul>
+          <p>Permite buscar legisladores y cómo votaron, votaciones, bloques, leyes y el gasto del Congreso. Hasta 60 consultas por minuto.</p>
         </>
       )}
     </section>
