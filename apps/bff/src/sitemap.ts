@@ -44,7 +44,7 @@ const LEYES = `
 
 const ULTIMA_LEY = `select to_char(max(coalesce(fecha_boletin, fecha_sancion)), 'YYYY-MM-DD') as "ultimoCambio" from ley`;
 
-const FIJAS = ["/acerca", "/proximamente", "/contacto", "/aviso-legal"];
+const FIJAS = ["/datos", "/acerca", "/proximamente", "/contacto", "/aviso-legal"];
 
 async function aniosConVotaciones(camara: Camara) {
   const { rows } = await pool.query<{ anio: number; ultimoCambio: string }>(ANIOS_CON_VOTACIONES, [camara]);

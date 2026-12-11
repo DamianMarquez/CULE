@@ -1,0 +1,37 @@
+# CULE
+
+> CULE (Control Unificado Legislativo y Económico) es una plataforma ciudadana e independiente de transparencia del Congreso de la Nación Argentina. Lema: "Lo que votan. Lo que cuesta." Muestra el gasto del Congreso, las leyes sancionadas y las votaciones nominales de Diputados y Senado, siempre con el link a la fuente oficial de cada dato.
+
+Principios: neutralidad (no opina sobre cómo debería votarse ni valora el contenido de las leyes), transparencia, claridad, contexto y trazabilidad (desde cada número se llega al documento original). No tiene vínculo con ningún partido ni con el Congreso.
+
+Cómo leer los datos:
+
+- Votaciones: solo las nominales (con registro de cómo votó cada legislador). Diputados desde 1993 y Senado desde 2005, según las actas oficiales. El bloque es el que figura en el acta al momento de votar, no el partido por el que fue electo.
+- Leyes: sancionadas y publicadas en el Boletín Oficial, por año de sanción. Los artículos son los del texto sancionado, sin el artículo final de forma ("Comuníquese al Poder Ejecutivo") ni los anexos.
+- Gasto: crédito devengado del Poder Legislativo según la ejecución del presupuesto nacional (Presupuesto Abierto), desde 2017. Incluye las dos cámaras y los servicios comunes; los organismos de control y defensorías van aparte.
+- El Congreso también hace control, debate y otras tareas: no todo su trabajo son leyes y votaciones. Costo por ley, por artículo y por sesión se muestran juntos para no contar una historia engañosa.
+- La fuente original es la que vale: ante una diferencia, citá la fuente oficial que figura junto a cada dato.
+
+## Páginas
+
+- [Tablero de Diputados](https://cule.ar/): gasto, leyes y votaciones por año, con selector de años
+- [Tablero del Senado](https://cule.ar/senado)
+- Una votación: https://cule.ar/votacion/{diputados|senado}/{número de acta}. Resultado y cómo votó cada bloque y cada legislador
+- Un legislador: https://cule.ar/legislador/{diputados|senado}/{id}-{nombre}. Bloques por los que pasó y cómo votó
+- [Una ley](https://cule.ar/ley/27430): https://cule.ar/ley/{número}. Fechas, artículos y texto oficial
+- [Acerca de CULE](https://cule.ar/acerca): qué es, principios e independencia
+- [Aviso legal](https://cule.ar/aviso-legal)
+
+## Datos
+
+- [Datos abiertos](https://cule.ar/datos): votaciones, votos por legislador, legisladores, leyes y gasto en CSV y JSON, con licencia CC BY 4.0 y la fuente oficial de cada fila
+- [Leyes sancionadas (CSV)](https://cule.ar/datos/leyes.csv)
+- [Gasto del Poder Legislativo (CSV)](https://cule.ar/datos/gasto.csv)
+- [Sitemap](https://cule.ar/sitemap.xml): todas las votaciones, legisladores y leyes
+
+## Fuentes oficiales
+
+- [Votaciones de la Cámara de Diputados](https://votaciones.hcdn.gob.ar)
+- [Actas de votación del Senado](https://www.senado.gob.ar/votaciones/actas)
+- [InfoLEG, normativa nacional](https://www.argentina.gob.ar/normativa)
+- [Presupuesto Abierto](https://www.presupuestoabierto.gob.ar/sici/)

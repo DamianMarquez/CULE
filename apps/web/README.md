@@ -22,7 +22,7 @@ Cada vista tiene su URL real, así se comparte y aparece en los buscadores (`src
 - `/ley/27702`: ficha de una ley (ventana sobre el tablero).
 - Años y bloque van como parámetros: `/senado?anios=2024,2025&bloque=...`.
 
-`public/` se copia tal cual al sitio: `robots.txt` (buscadores y bots de IA permitidos, salvo `/api/contacto`) y `compartir.png`, la imagen de 1200 × 630 que muestran WhatsApp, X y otras redes al compartir un link.
+`public/` se copia tal cual al sitio: `robots.txt` (buscadores y bots de IA permitidos, salvo `/api/contacto`), `llms.txt` (qué es CULE y cómo leer cada dato, para asistentes de IA) y `compartir.png`, la imagen de 1200 × 630 que muestran WhatsApp, X y otras redes al compartir un link.
 
 Los links internos son `<a href>` reales y navegan sin recargar. Los links viejos con `#/...` se pasan solos a la ruta nueva.
 En producción el BFF devuelve cada una de estas rutas con el contenido principal ya escrito en el HTML (`apps/bff/src/paginas.ts`).
@@ -31,6 +31,7 @@ Cada bloque con datos muestra el link a su fuente original; las no oficiales lle
 
 Pantallas aparte:
 
+- `/datos`: datos abiertos en CSV y JSON (licencia CC BY 4.0), con las columnas de cada conjunto.
 - `/acerca`: qué es CULE, su independencia y sus principios (neutralidad, transparencia, claridad, contexto, trazabilidad).
 - `/proximamente`: recorrido de proyectos, estado de las leyes, artículos que modifican otras leyes, sueldos de cada legislador y datos de mandatos, con la fuente prevista de cada uno. Sin números inventados.
 - `/aviso-legal`: proyecto independiente, solo muestra información pública, la fuente original es la que vale.

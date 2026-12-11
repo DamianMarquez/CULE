@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
 import path from "node:path";
 import { contactoRouter } from "./contacto.js";
+import { descargasRouter } from "./descargas.js";
 import { FALTA_DATABASE_URL, pool } from "./db.js";
 import { gastoRouter } from "./gasto.js";
 import { leyesRouter } from "./leyes.js";
@@ -26,6 +27,8 @@ app.use("/api/votaciones", votacionesRouter);
 app.use("/api/gasto", gastoRouter);
 app.use("/api/leyes", leyesRouter);
 app.use("/api/contacto", express.json({ limit: "20kb" }), contactoRouter);
+// Descargas (/datos/*.csv|json) y su catálogo (/api/datos).
+app.use(descargasRouter);
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: "No existe" });
 });

@@ -178,6 +178,18 @@ export interface LeyesDelAnio {
   leyes: Ley[];
 }
 
+// Catálogo de datos abiertos (/api/datos): cada conjunto con sus archivos (CSV y JSON en /datos/{nombre}.csv|json).
+export interface ArchivoDeDatos {
+  nombre: string;
+  camara: "diputados" | "senado" | null;
+  anio: number | null;
+}
+
+export interface CatalogoDeDatos {
+  licencia: { nombre: string; url: string; cita: string };
+  conjuntos: { id: string; titulo: string; descripcion: string; columnas: { nombre: string; descripcion: string }[]; archivos: ArchivoDeDatos[] }[];
+}
+
 export type Pedido<T> = { estado: "cargando" } | { estado: "error" } | { estado: "listo"; datos: T };
 
 // Pide una ruta del BFF y vuelve a pedir cuando cambia. Descarta respuestas viejas si la ruta cambió en el medio.
