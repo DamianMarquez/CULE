@@ -27,6 +27,9 @@ export const formatearProporcion = (valor: number) => proporcion.format(valor);
 export const formatearPorcentaje = (parte: number, total: number) => porcentaje.format(total === 0 ? 0 : parte / total);
 export const formatearFecha = (iso: string) => fecha.format(new Date(iso));
 
+// Las fechas de la base que son días sin hora se leen al mediodía, para que la zona horaria no las corra.
+export const fechaDeDia = (dia: string) => formatearFecha(`${dia}T12:00:00`);
+
 // Para buscar sin importar tildes ni mayúsculas.
 export const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 

@@ -4,6 +4,7 @@ import { contactoRouter } from "./contacto.js";
 import { FALTA_DATABASE_URL, pool } from "./db.js";
 import { gastoRouter } from "./gasto.js";
 import { leyesRouter } from "./leyes.js";
+import { servirPagina } from "./paginas.js";
 import { votacionesRouter } from "./votaciones.js";
 
 const app = express();
@@ -28,8 +29,11 @@ app.use("/api", (_req, res) => {
   res.status(404).json({ error: "No existe" });
 });
 
-// El front compilado (apps/web/dist). El tablero navega con #, así que no hace falta redirigir rutas a index.html.
-app.use(express.static(path.resolve(__dirname, "../../web/dist")));
+// El front compilado (apps/web/dist): archivos con hash en el nombre. index.html no se sirve directo, lo arma paginas.ts.
+app.use(express.static(path.resolve(__dirname, "../../web/dist"), { index: false }));
+
+// Cualquier otra ruta (/, /senado, /votacion/..., /legislador/..., /ley/..., /acerca...): HTML con el contenido de la página.
+app.use(servirPagina);
 
 const manejarError: ErrorRequestHandler = (error, _req, res, _next) => {
   console.error(error);

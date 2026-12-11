@@ -1,17 +1,17 @@
 import { Router, type Request, type Response } from "express";
-import { anioActualArgentina, FUENTE_JSON, leerAnios, type Fuente } from "./comun.js";
+import { anioActualArgentina, FUENTE_JSON, leerAnios, leerId, type Fuente } from "./comun.js";
 import { pool } from "./db.js";
 
-const CAMARAS = ["diputados", "senado"] as const;
-type Camara = (typeof CAMARAS)[number];
+export const CAMARAS = ["diputados", "senado"] as const;
+export type Camara = (typeof CAMARAS)[number];
 
 // El id del acta es el de cada cámara: Consulta de Votaciones de la HCDN y detalle de actas del Senado.
-const URL_ACTA_OFICIAL: Record<Camara, (actaId: number) => string> = {
+export const URL_ACTA_OFICIAL: Record<Camara, (actaId: number) => string> = {
   diputados: (actaId) => `https://votaciones.hcdn.gob.ar/pdf/acta/${actaId}`,
   senado: (actaId) => `https://www.senado.gob.ar/votaciones/detalleActa/${actaId}`,
 };
 
-interface Votacion {
+export interface Votacion {
   actaId: number;
   fechaHora: string;
   titulo: string;
@@ -401,7 +401,7 @@ const HISTORIAL = `
    where vo.legislador_id = $3
    order by v.fecha_hora desc, v.numero desc`;
 
-type Voto = "afirmativo" | "negativo" | "abstencion" | "ausente" | "presidente" | "sin_votar";
+export type Voto = "afirmativo" | "negativo" | "abstencion" | "ausente" | "presidente" | "sin_votar";
 
 interface VotoDelActa {
   id: number;
@@ -413,22 +413,11 @@ interface VotoDelActa {
 
 const totalDe = (conteo: Record<Voto, number>) => Object.values(conteo).reduce((total, n) => total + n, 0);
 
-const leerId = (valor: unknown) => (typeof valor === "string" && /^\d{1,9}$/.test(valor) ? Number(valor) : null);
-
-// Una votación: resultado, cómo votó cada bloque y cada legislador, con el link al acta oficial.
-votacionesRouter.get("/acta/:actaId", async (req, res) => {
-  const camara = leerCamara(req.query.camara);
-  const actaId = leerId(req.params.actaId);
-  if (!camara || actaId === null) {
-    res.status(400).json({ error: "Parámetros inválidos. Uso: /acta/5786?camara=diputados|senado" });
-    return;
-  }
-
+// Una votación: resultado, cómo votó cada bloque y cada legislador, con el link al acta oficial. null si no existe.
+// La usan /api y las páginas (paginas.ts).
+export async function buscarActa(camara: Camara, actaId: number) {
   const { rows } = await pool.query<Omit<Votacion, "urlActaOficial"> & { id: number; presidente: string | null }>(ACTA, [camara, actaId]);
-  if (rows.length === 0) {
-    res.status(404).json({ error: "No existe esa votación" });
-    return;
-  }
+  if (rows.length === 0) return null;
   const { id, ...votacion } = rows[0];
   const { rows: votos } = await pool.query<VotoDelActa>(VOTOS_DEL_ACTA, [id]);
 
@@ -442,12 +431,22 @@ votacionesRouter.get("/acta/:actaId", async (req, res) => {
     .map(([nombre, conteo]) => ({ nombre, ...conteo }))
     .sort((a, b) => totalDe(b) - totalDe(a) || a.nombre.localeCompare(b.nombre));
 
-  res.json({
-    camara,
-    votacion: { ...votacion, urlActaOficial: URL_ACTA_OFICIAL[camara](actaId) },
-    bloques,
-    votos,
-  });
+  return { camara, votacion: { ...votacion, urlActaOficial: URL_ACTA_OFICIAL[camara](actaId) }, bloques, votos };
+}
+
+votacionesRouter.get("/acta/:actaId", async (req, res) => {
+  const camara = leerCamara(req.query.camara);
+  const actaId = leerId(req.params.actaId);
+  if (!camara || actaId === null) {
+    res.status(400).json({ error: "Parámetros inválidos. Uso: /acta/5786?camara=diputados|senado" });
+    return;
+  }
+  const acta = await buscarActa(camara, actaId);
+  if (!acta) {
+    res.status(404).json({ error: "No existe esa votación" });
+    return;
+  }
+  res.json(acta);
 });
 
 // Bloques que votaron en los años pedidos: tamaño, presentismo y cohesión.
@@ -497,13 +496,13 @@ votacionesRouter.get("/legisladores/:id", async (req, res) => {
     return;
   }
 
-  const { rows } = await pool.query<{ id: number; nombre: string }>(LEGISLADOR, [camara, id]);
-  if (rows.length === 0) {
+  const legislador = await buscarLegislador(camara, id);
+  if (!legislador) {
     res.status(404).json({ error: "No existe ese legislador en esta cámara" });
     return;
   }
-  const [{ rows: bloques }, { rows: historial }] = await Promise.all([
-    pool.query(TRAMOS_DE_BLOQUE, [camara, id]),
+  const [bloques, { rows: historial }] = await Promise.all([
+    tramosDeBloque(camara, id),
     pool.query<{ actaId: number; fuente: Fuente }>(HISTORIAL, [camara, anios, id]),
   ]);
 
@@ -511,9 +510,65 @@ votacionesRouter.get("/legisladores/:id", async (req, res) => {
   res.json({
     camara,
     anios,
-    legislador: rows[0],
+    legislador,
     bloques,
     historial: historial.map(({ fuente: _fuente, ...voto }) => ({ ...voto, urlActaOficial: URL_ACTA_OFICIAL[camara](voto.actaId) })),
     fuentes,
   });
 });
+
+// --- Para las páginas (paginas.ts) ---
+
+export async function buscarLegislador(camara: Camara, id: number): Promise<{ id: number; nombre: string } | null> {
+  const { rows } = await pool.query<{ id: number; nombre: string }>(LEGISLADOR, [camara, id]);
+  return rows[0] ?? null;
+}
+
+export interface TramoDeBloque {
+  nombre: string;
+  distrito: string | null;
+  desde: string;
+  hasta: string;
+  votaciones: number;
+}
+
+export async function tramosDeBloque(camara: Camara, id: number): Promise<TramoDeBloque[]> {
+  const { rows } = await pool.query<TramoDeBloque>(TRAMOS_DE_BLOQUE, [camara, id]);
+  return rows;
+}
+
+const ULTIMAS_VOTACIONES = `
+  select v.acta_id as "actaId", v.fecha_hora as "fechaHora", v.titulo, v.resultado, v.afirmativos, v.negativos
+    from votacion v
+   where v.camara = $1
+   order by v.fecha_hora desc, v.numero desc
+   limit $2`;
+
+export type VotacionBreve = Pick<Votacion, "actaId" | "fechaHora" | "titulo" | "resultado" | "afirmativos" | "negativos">;
+
+export async function ultimasVotaciones(camara: Camara, limite: number): Promise<VotacionBreve[]> {
+  const { rows } = await pool.query<VotacionBreve>(ULTIMAS_VOTACIONES, [camara, limite]);
+  return rows;
+}
+
+const ULTIMOS_VOTOS = `
+  select v.acta_id as "actaId", v.fecha_hora as "fechaHora", v.titulo, vo.voto, ${BLOQUE} as bloque
+    from voto vo
+    join votacion v on v.id = vo.votacion_id
+   where v.camara = $1
+     and vo.legislador_id = $2
+   order by v.fecha_hora desc, v.numero desc
+   limit $3`;
+
+export interface VotoBreve {
+  actaId: number;
+  fechaHora: string;
+  titulo: string;
+  voto: Voto;
+  bloque: string;
+}
+
+export async function ultimosVotos(camara: Camara, id: number, limite: number): Promise<VotoBreve[]> {
+  const { rows } = await pool.query<VotoBreve>(ULTIMOS_VOTOS, [camara, id, limite]);
+  return rows;
+}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePedido, type FichaLegislador, type ListaLegisladores } from "../api";
 import { NOMBRE_VOTO } from "../componentes/BarraVotos";
 import { Fuentes } from "../componentes/Fuentes";
@@ -6,7 +6,8 @@ import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
 import { CAMARAS, type Camara } from "../camaras";
 import { describirAnios, formatearFecha, formatearNumero, normalizar } from "../formato";
-import { cambiarLink, useParametroDelLink } from "../navegacion";
+import { EnlaceTablero } from "../componentes/EnlaceTablero";
+import { cambiarAniosDelLink, cambiarLink, idDelLegislador, irASeccion, legisladorEnLink, useParametroDelLink } from "../navegacion";
 
 interface Props {
   camara: Camara;
@@ -17,12 +18,22 @@ interface Props {
 const DE_A = 100;
 const MAXIMO_SUGERENCIAS = 8;
 
+// Años en que votó, según los tramos de su trayectoria (del primero al último, sin huecos).
+function aniosDeTrayectoria(tramos: FichaLegislador["bloques"]): number[] {
+  const desde = Math.min(...tramos.map((tramo) => new Date(tramo.desde).getFullYear()));
+  const hasta = Math.max(...tramos.map((tramo) => new Date(tramo.hasta).getFullYear()));
+  return Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i);
+}
+
 const CON_SU_BLOQUE = (valor: boolean | null) => (valor === null ? "—" : valor ? "Sí" : "No");
 
 function Ficha({ camara, anios, id }: Props & { id: number }) {
   const textos = CAMARAS[camara];
   const [mostrados, setMostrados] = useState(DE_A);
   const pedido = usePedido<FichaLegislador>(`/api/votaciones/legisladores/${id}?camara=${camara}&anios=${anios.join(",")}`);
+
+  // Se abre desde otras secciones o entrando directo a /legislador/...: la ficha queda a la vista.
+  useEffect(() => irASeccion("legisladores"), []);
 
   if (pedido.estado === "cargando") return <p className="aviso">Cargando la ficha…</p>;
   if (pedido.estado === "error") return <p className="aviso aviso--error">No encontramos a ese {textos.legislador}.</p>;
@@ -54,7 +65,16 @@ function Ficha({ camara, anios, id }: Props & { id: number }) {
       </ol>
 
       {historial.length === 0 ? (
-        <p className="aviso">No figura en votaciones nominales de {describirAnios(anios)}. Elegí otros años arriba para ver su historial.</p>
+        <p className="aviso">
+          No figura en votaciones nominales de {describirAnios(anios)}.{" "}
+          {bloques.length > 0 ? (
+            <button type="button" className="enlace" onClick={() => cambiarAniosDelLink(aniosDeTrayectoria(bloques))}>
+              Ver sus años en la cámara
+            </button>
+          ) : (
+            "Elegí otros años arriba para ver su historial."
+          )}
+        </p>
       ) : (
         <>
           <div className="numeros">
@@ -101,7 +121,7 @@ function Ficha({ camara, anios, id }: Props & { id: number }) {
                     <td>{voto.bloque}</td>
                     <td>{CON_SU_BLOQUE(voto.conSuBloque)}</td>
                     <td className="tabla__acta">
-                      <button type="button" className="enlace" onClick={() => cambiarLink({ acta: String(voto.actaId) })}>Por bloque</button>
+                      <EnlaceTablero cambios={{ acta: String(voto.actaId) }}>Por bloque</EnlaceTablero>
                       {" · "}
                       <a href={voto.urlActaOficial} target="_blank" rel="noreferrer">Acta ↗</a>
                     </td>
@@ -120,11 +140,11 @@ function Ficha({ camara, anios, id }: Props & { id: number }) {
   );
 }
 
-// Vista por legislador: buscador sobre quienes votaron en los años elegidos y su ficha (queda en el link, ?legislador=).
+// Vista por legislador: buscador sobre quienes votaron en los años elegidos y su ficha (queda en el link, /legislador/...).
 export function Legisladores({ camara, anios }: Props) {
   const textos = CAMARAS[camara];
   const [busqueda, setBusqueda] = useState("");
-  const elegido = Number(useParametroDelLink("legislador")) || null;
+  const elegido = idDelLegislador(useParametroDelLink("legislador"));
   const pedido = usePedido<ListaLegisladores>(`/api/votaciones/legisladores?camara=${camara}&anios=${anios.join(",")}`);
   const legisladores = pedido.estado === "listo" ? pedido.datos.legisladores : [];
 
@@ -132,11 +152,6 @@ export function Legisladores({ camara, anios }: Props) {
   const coincidencias = filtro
     ? legisladores.filter((legislador) => normalizar(`${legislador.nombre} ${legislador.distrito ?? ""}`).includes(filtro))
     : [];
-
-  const elegir = (id: number) => {
-    setBusqueda("");
-    cambiarLink({ legislador: String(id) });
-  };
 
   return (
     <Seccion
@@ -168,7 +183,9 @@ export function Legisladores({ camara, anios }: Props) {
         <ul className="sugerencias">
           {coincidencias.slice(0, MAXIMO_SUGERENCIAS).map((legislador) => (
             <li key={legislador.id}>
-              <button type="button" className="enlace" onClick={() => elegir(legislador.id)}>{legislador.nombre}</button>
+              <EnlaceTablero cambios={{ legislador: legisladorEnLink(legislador.id, legislador.nombre) }} alElegir={() => setBusqueda("")}>
+                {legislador.nombre}
+              </EnlaceTablero>
               <span className="nota">
                 {legislador.ultimoBloque}
                 {legislador.distrito && ` · ${legislador.distrito}`} · {formatearNumero(legislador.votaciones)} votaciones

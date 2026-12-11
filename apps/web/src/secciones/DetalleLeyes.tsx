@@ -1,14 +1,12 @@
 import { useState } from "react";
 import { usePedido, type LeyesDelAnio } from "../api";
 import { Seccion } from "../componentes/Seccion";
-import { formatearFecha, formatearNumero, normalizar } from "../formato";
+import { EnlaceTablero } from "../componentes/EnlaceTablero";
+import { fechaDeDia, formatearNumero, normalizar } from "../formato";
 
 interface Props {
   anios: number[];
 }
-
-// Las fechas de la base son días sin hora: se leen al mediodía para que la zona horaria no las corra.
-const fechaDeDia = (dia: string) => formatearFecha(`${dia}T12:00:00`);
 
 // Capa para periodistas: cada ley del año con su texto oficial, para revisar el conteo de artículos.
 export function DetalleLeyes({ anios }: Props) {
@@ -69,7 +67,7 @@ export function DetalleLeyes({ anios }: Props) {
               <tbody>
                 {visibles.map((ley) => (
                   <tr key={ley.numero}>
-                    <td>{formatearNumero(ley.numero)}</td>
+                    <td><EnlaceTablero cambios={{ ley: String(ley.numero) }}>{formatearNumero(ley.numero)}</EnlaceTablero></td>
                     <td className="tabla__fecha">{fechaDeDia(ley.fechaSancion)}</td>
                     <td className="tabla__fecha">{ley.fechaBoletin ? fechaDeDia(ley.fechaBoletin) : "Sin dato"}</td>
                     <td>

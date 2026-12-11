@@ -6,7 +6,8 @@ import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
 import { CAMARAS, type Camara } from "../camaras";
 import { formatearNumero, formatearPorcentaje, mediana, normalizar } from "../formato";
-import { cambiarLink, irASeccion } from "../navegacion";
+import { EnlaceTablero } from "../componentes/EnlaceTablero";
+import { legisladorEnLink } from "../navegacion";
 
 interface Props {
   camara: Camara;
@@ -36,11 +37,6 @@ const MEDIDAS = {
 type Medida = keyof typeof MEDIDAS;
 
 const TRAMOS = Array.from({ length: 10 }, (_, i) => `${i * 10}–${i * 10 + 10}%`);
-
-const verFicha = (id: number) => {
-  cambiarLink({ legislador: String(id) });
-  irASeccion("legisladores");
-};
 
 const sumar = (legisladores: Legislador[], clave: "sesiones" | "sesionesParcial") =>
   legisladores.reduce((total, legislador) => total + legislador[clave], 0);
@@ -158,7 +154,7 @@ export function Presentismo({ camara, anios }: Props) {
                 {visibles.map((legislador) => (
                   <tr key={legislador.id}>
                     <td>
-                      <button type="button" className="enlace" onClick={() => verFicha(legislador.id)}>{legislador.nombre}</button>
+                      <EnlaceTablero cambios={{ legislador: legisladorEnLink(legislador.id, legislador.nombre) }}>{legislador.nombre}</EnlaceTablero>
                     </td>
                     <td className="tabla__numero">{formatearNumero(legislador.votaciones)}</td>
                     <td className="tabla__numero">{formatearPorcentaje(legislador.ausencias, legislador.votaciones)}</td>

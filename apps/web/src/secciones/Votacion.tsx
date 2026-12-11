@@ -4,7 +4,8 @@ import { BarraVotos, LeyendaVotos, NOMBRE_VOTO } from "../componentes/BarraVotos
 import { Fuentes } from "../componentes/Fuentes";
 import { CAMARAS, type Camara } from "../camaras";
 import { formatearFecha, formatearNumero, normalizar } from "../formato";
-import { cambiarLink, irASeccion } from "../navegacion";
+import { EnlaceTablero } from "../componentes/EnlaceTablero";
+import { cambiarLink, legisladorEnLink } from "../navegacion";
 
 interface Props {
   camara: Camara;
@@ -14,7 +15,7 @@ interface Props {
 const cerrar = () => cambiarLink({ acta: null });
 
 // Vista por votación, en una ventana sobre el tablero: resultado, cómo votó cada bloque y cada legislador, y el acta oficial.
-// El acta queda en el link (?acta=), así se puede compartir.
+// El acta queda en el link (/votacion/diputados/4512), así se puede compartir.
 export function Votacion({ camara, actaId }: Props) {
   const ventana = useRef<HTMLDialogElement>(null);
   const [busqueda, setBusqueda] = useState("");
@@ -24,11 +25,6 @@ export function Votacion({ camara, actaId }: Props) {
   useEffect(() => {
     ventana.current?.showModal();
   }, []);
-
-  const elegirLegislador = (id: number) => {
-    cambiarLink({ legislador: String(id), acta: null });
-    irASeccion("legisladores");
-  };
 
   const datos = pedido.estado === "listo" ? pedido.datos : null;
   const totalDe = (bloque: Acta["bloques"][number]) =>
@@ -115,9 +111,7 @@ export function Votacion({ camara, actaId }: Props) {
                   {votos.map((voto) => (
                     <tr key={voto.id}>
                       <td>
-                        <button type="button" className="enlace" onClick={() => elegirLegislador(voto.id)}>
-                          {voto.nombre}
-                        </button>
+                        <EnlaceTablero cambios={{ legislador: legisladorEnLink(voto.id, voto.nombre), acta: null }}>{voto.nombre}</EnlaceTablero>
                       </td>
                       <td>{voto.bloque}</td>
                       <td>{voto.distrito ?? "—"}</td>

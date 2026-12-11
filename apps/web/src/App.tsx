@@ -26,6 +26,7 @@ import { DetalleLeyes } from "./secciones/DetalleLeyes";
 import { DetalleVotaciones } from "./secciones/DetalleVotaciones";
 import { Gasto } from "./secciones/Gasto";
 import { Legisladores } from "./secciones/Legisladores";
+import { Ley } from "./secciones/Ley";
 import { Leyes } from "./secciones/Leyes";
 import { Portada } from "./secciones/Portada";
 import { Presentacion } from "./secciones/Presentacion";
@@ -77,6 +78,7 @@ function Tablero() {
   const seleccionados = delLink.length > 0 ? delLink : [ANIO_ACTUAL];
   const camara = useCamaraDelLink();
   const actaElegida = Number(useParametroDelLink("acta")) || null;
+  const leyElegida = Number(useParametroDelLink("ley")) || null;
   const resumen = usePedido<ResumenVotaciones>(`/api/votaciones/resumen?camara=${camara}`);
   const datos = resumen.estado === "listo" ? resumen.datos : null;
   const pedidoGasto = usePedido<ResumenGasto>("/api/gasto/resumen");
@@ -152,6 +154,7 @@ function Tablero() {
       <DetalleLeyes anios={seleccionados} />
       {camaraConDatos && <DetalleVotaciones camara={camara} anios={seleccionados} />}
       {actaElegida !== null && <Votacion key={`${camara}-${actaElegida}`} camara={camara} actaId={actaElegida} />}
+      {leyElegida !== null && <Ley key={leyElegida} numero={leyElegida} />}
     </>
   );
 }
@@ -181,6 +184,14 @@ export function App() {
         {pantalla === "proximamente" && <Proximamente />}
         {pantalla === "contacto" && <Contacto />}
         {pantalla === "aviso-legal" && <AvisoLegal />}
+        {pantalla === "no-encontrada" && (
+          <section className="pagina pagina--texto">
+            <h1>No encontramos esta página</h1>
+            <p>
+              Puede que el link esté mal copiado. <a href={rutaDe("tablero")}>Volver al tablero</a>.
+            </p>
+          </section>
+        )}
       </main>
 
       <footer className="pie">

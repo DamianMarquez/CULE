@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { anioActualArgentina, FUENTE_JSON, leerAnios, type Fuente } from "./comun.js";
+import { anioActualArgentina, FUENTE_JSON, leerAnios, leerId, type Fuente } from "./comun.js";
 import { pool } from "./db.js";
 
 interface ResumenLeyes {
@@ -13,7 +13,7 @@ interface ResumenLeyes {
   sinPublicar: number[];
 }
 
-interface Ley {
+export interface Ley {
   numero: number;
   fechaSancion: string;
   fechaBoletin: string | null;
@@ -55,8 +55,8 @@ const FUENTES = `
     from fuente f
    where f.id in (select fuente_id from ley)`;
 
-const LEYES_DEL_ANIO = `
-  select l.numero,
+const COLUMNAS_LEY = `
+         l.numero,
          to_char(l.fecha_sancion, 'YYYY-MM-DD') as "fechaSancion",
          to_char(l.fecha_boletin, 'YYYY-MM-DD') as "fechaBoletin",
          l.titulo,
@@ -64,11 +64,38 @@ const LEYES_DEL_ANIO = `
          l.articulos,
          l.termina_en_comuniquese as "terminaEnComuniquese",
          l.url_texto as "urlTexto",
-         ${FUENTE_JSON} as fuente
+         ${FUENTE_JSON} as fuente`;
+
+const LEYES_DEL_ANIO = `
+  select ${COLUMNAS_LEY}
     from ley l
     join fuente f on f.id = l.fuente_id
    where ${ANIO_SANCION} = $1
    order by l.numero desc`;
+
+const LEY = `
+  select ${COLUMNAS_LEY}
+    from ley l
+    join fuente f on f.id = l.fuente_id
+   where l.numero = $1`;
+
+const ULTIMAS_LEYES = `
+  select ${COLUMNAS_LEY}
+    from ley l
+    join fuente f on f.id = l.fuente_id
+   order by l.fecha_sancion desc, l.numero desc
+   limit $1`;
+
+// La usan /api y las páginas (paginas.ts). null si no está publicada.
+export async function buscarLey(numero: number): Promise<Ley | null> {
+  const { rows } = await pool.query<Ley>(LEY, [numero]);
+  return rows[0] ?? null;
+}
+
+export async function ultimasLeyes(limite: number): Promise<Ley[]> {
+  const { rows } = await pool.query<Ley>(ULTIMAS_LEYES, [limite]);
+  return rows;
+}
 
 const ACLARACION =
   "Leyes sancionadas por el Congreso y publicadas en el Boletín Oficial, por año de sanción. " +
@@ -112,4 +139,15 @@ leyesRouter.get("/", async (req, res) => {
   }
   const { rows: leyes } = await pool.query<Ley>(LEYES_DEL_ANIO, [anio[0]]);
   res.json({ anio: anio[0], aclaracion: ACLARACION, leyes });
+});
+
+// Ficha de una ley.
+leyesRouter.get("/:numero", async (req, res) => {
+  const numero = leerId(req.params.numero);
+  const ley = numero === null ? null : await buscarLey(numero);
+  if (!ley) {
+    res.status(404).json({ error: "No existe esa ley entre las publicadas" });
+    return;
+  }
+  res.json(ley);
 });
