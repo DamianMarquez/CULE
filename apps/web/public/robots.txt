@@ -1,0 +1,26 @@
+# CULE.AR: datos públicos del Congreso Nacional, con la fuente oficial de cada dato.
+# Buscadores y asistentes de IA son bienvenidos.
+
+User-agent: *
+Allow: /
+Disallow: /api/contacto
+
+# Permitidos de forma explícita: buscadores, asistentes de IA (búsqueda y pedidos de usuarios) y entrenamiento.
+# Un bot con su propio grupo ignora el de "*", por eso se repite la regla de contacto.
+User-agent: Googlebot
+User-agent: Google-Extended
+User-agent: Bingbot
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: DuckAssistBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: ClaudeBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: MistralAI-User
+Allow: /
+Disallow: /api/contacto

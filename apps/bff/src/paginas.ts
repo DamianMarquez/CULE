@@ -268,7 +268,12 @@ function armarHtml(base: string, pagina: Extract<Pagina, { estado: 200 | 404 }>)
     `<meta property="og:title" content="${e(pagina.titulo)}" />`,
     `<meta property="og:description" content="${e(pagina.descripcion)}" />`,
     `<meta property="og:url" content="${e(url)}" />`,
-    `<meta name="twitter:card" content="summary" />`,
+    // Imagen para compartir (apps/web/public/compartir.png). Por ahora la misma para todas las páginas.
+    `<meta property="og:image" content="${URL_PUBLICA}/compartir.png" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="CULE: Congreso Nacional. Lo que votan. Lo que cuesta." />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
   ].join("\n    ");
   return base
     .replace(/<title>[\s\S]*?<\/title>\s*/, "")
