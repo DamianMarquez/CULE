@@ -17,7 +17,7 @@ export function Acerca() {
 
       <h2>Qué es</h2>
       <p>
-        CULE es una plataforma ciudadana de transparencia legislativa que permite conocer, consultar y analizar la
+        CULE.AR es una plataforma ciudadana de transparencia legislativa que permite conocer, consultar y analizar la
         actividad del Congreso Nacional argentino y los recursos públicos que demanda su funcionamiento.
       </p>
       <p>
@@ -29,7 +29,7 @@ export function Acerca() {
 
       <h2>Independiente</h2>
       <p>
-        CULE es independiente de cualquier partido político y de cualquier organismo público. No habla en nombre del
+        CULE.AR es independiente de cualquier partido político y de cualquier organismo público. No habla en nombre del
         Congreso ni de sus Cámaras. Más detalle en el <a href={rutaDe("aviso-legal")}>Aviso legal</a>.
       </p>
 
