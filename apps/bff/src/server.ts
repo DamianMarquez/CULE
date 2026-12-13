@@ -7,6 +7,8 @@ import { gastoRouter } from "./gasto.js";
 import { leyesRouter } from "./leyes.js";
 import { mcpRouter } from "./mcp.js";
 import { servirPagina } from "./paginas.js";
+import { poroteoRouter } from "./poroteo.js";
+import { presidenciasRouter } from "./presidencias.js";
 import { sitemapRouter } from "./sitemap.js";
 import { votacionesRouter } from "./votaciones.js";
 
@@ -27,6 +29,8 @@ app.get("/api/salud", async (_req, res) => {
 app.use("/api/votaciones", votacionesRouter);
 app.use("/api/gasto", gastoRouter);
 app.use("/api/leyes", leyesRouter);
+app.use("/api/presidencias", presidenciasRouter);
+app.use("/api/poroteo", poroteoRouter);
 app.use("/api/contacto", express.json({ limit: "20kb" }), contactoRouter);
 // Descargas (/datos/*.csv|json) y su catálogo (/api/datos).
 app.use(descargasRouter);

@@ -36,8 +36,10 @@ import { Legisladores } from "./secciones/Legisladores";
 import { Ley } from "./secciones/Ley";
 import { Leyes } from "./secciones/Leyes";
 import { Portada } from "./secciones/Portada";
+import { Poroteo } from "./secciones/Poroteo";
 import { Presentacion } from "./secciones/Presentacion";
 import { Presentismo } from "./secciones/Presentismo";
+import { Presidencias } from "./secciones/Presidencias";
 import { Proximamente } from "./secciones/Proximamente";
 import { UltimasVotaciones } from "./secciones/UltimasVotaciones";
 import { Votacion } from "./secciones/Votacion";
@@ -47,6 +49,7 @@ const ANIO_ACTUAL = anioActualArgentina();
 
 const MENU: { pantalla: Pantalla; nombre: string }[] = [
   { pantalla: "tablero", nombre: "Tablero" },
+  { pantalla: "poroteo", nombre: "Poroteo" },
   { pantalla: "datos", nombre: "Datos abiertos" },
   { pantalla: "acerca", nombre: "Acerca de" },
   { pantalla: "proximamente", nombre: "Próximamente" },
@@ -171,6 +174,7 @@ function Tablero() {
           <Legisladores camara={camara} anios={seleccionados} />
           <Actividad camara={camara} anios={seleccionados} />
           <Presentismo camara={camara} anios={seleccionados} />
+          <Presidencias camara={camara} />
         </>
       )}
       {muestra("detalleLeyes") && <DetalleLeyes anios={seleccionados} />}
@@ -204,6 +208,7 @@ export function App() {
 
       <main>
         {pantalla === "tablero" && <Tablero />}
+        {pantalla === "poroteo" && <Poroteo />}
         {pantalla === "datos" && <Datos />}
         {pantalla === "acerca" && <Acerca />}
         {pantalla === "proximamente" && <Proximamente />}

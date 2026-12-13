@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Acta, Fuente } from "../api";
 import { AccionesGrafico } from "./AccionesGrafico";
 import { NOMBRE_VOTO, ORDEN_VOTOS } from "./BarraVotos";
@@ -11,6 +11,8 @@ interface Props {
   votos: Acta["votos"];
   fuentes: Fuente[];
   columna: string;
+  // Explicación propia (el poroteo): por defecto, la de una votación real.
+  comoLeer?: ReactNode;
 }
 
 type VotoDelActa = Acta["votos"][number];
@@ -42,7 +44,7 @@ function bancas(cantidad: number) {
 
 // Hemiciclo: una banca por cada legislador del acta, pintada según su voto. Los bloques van de izquierda a derecha del más grande
 // al más chico (no es su ubicación en el recinto) y, dentro de cada bloque, por voto.
-export function Hemiciclo({ titulo, bloques, votos, fuentes, columna }: Props) {
+export function Hemiciclo({ titulo, bloques, votos, fuentes, columna, comoLeer }: Props) {
   const lienzo = useRef<HTMLDivElement>(null);
   const [enfocado, setEnfocado] = useState<VotoDelActa | null>(null);
   const ordenBloque = new Map(bloques.map((bloque, i) => [bloque.nombre, i]));
@@ -98,12 +100,14 @@ export function Hemiciclo({ titulo, bloques, votos, fuentes, columna }: Props) {
         </svg>
       </div>
       <ComoLeer>
-        <p>
-          Cada punto es una banca y su color, el voto de quien la ocupaba. Las bancas se agrupan por bloque, del más grande (a la
-          izquierda) al más chico (a la derecha), y dentro de cada bloque por voto: así se ve de un vistazo si un bloque votó todo junto o
-          se partió. El orden no es el lugar donde se sientan en el recinto ni dice nada de su ideología. Los ausentes también ocupan su
-          banca: cuentan para saber cuántos faltaron.
-        </p>
+        {comoLeer ?? (
+          <p>
+            Cada punto es una banca y su color, el voto de quien la ocupaba. Las bancas se agrupan por bloque, del más grande (a la
+            izquierda) al más chico (a la derecha), y dentro de cada bloque por voto: así se ve de un vistazo si un bloque votó todo junto o
+            se partió. El orden no es el lugar donde se sientan en el recinto ni dice nada de su ideología. Los ausentes también ocupan su
+            banca: cuentan para saber cuántos faltaron.
+          </p>
+        )}
       </ComoLeer>
     </figure>
   );

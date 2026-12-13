@@ -8,12 +8,12 @@ import { normalizar } from "./formato";
 //   /legislador/senado/123-perez-ana una ficha (id del legislador; el nombre es solo para leerla)
 //   /ley/27702                       una ley
 //   /costo-del-congreso, /leyes-sancionadas, /votaciones/senado   el tablero de un solo tema (las búsquedas más comunes)
-//   /datos, /acerca, /contacto, ...  páginas fijas
+//   /poroteo, /datos, /acerca, ...   páginas fijas (el poroteo lee ?camara= y ?acta=)
 // Lo que no tiene página propia (años, bloque) viaja como parámetro: /senado?anios=2024,2025&bloque=...
 // El BFF (apps/bff/src/paginas.ts) reconoce las mismas rutas para armar el HTML de cada una.
-const PANTALLAS = ["tablero", "datos", "acerca", "proximamente", "contacto", "aviso-legal", "no-encontrada"] as const;
+const PANTALLAS = ["tablero", "poroteo", "datos", "acerca", "proximamente", "contacto", "aviso-legal", "no-encontrada"] as const;
 export type Pantalla = (typeof PANTALLAS)[number];
-const FIJAS: Pantalla[] = ["datos", "acerca", "proximamente", "contacto", "aviso-legal"];
+const FIJAS: Pantalla[] = ["poroteo", "datos", "acerca", "proximamente", "contacto", "aviso-legal"];
 
 type Parametro = "anios" | "camara" | "bloque" | "legislador" | "acta" | "ley" | "tema";
 

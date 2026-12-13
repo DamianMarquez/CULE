@@ -508,6 +508,12 @@ const FIJAS: Record<string, Omit<Extract<Pagina, { estado: 200 | 404 }>, "estado
       "Plataforma ciudadana e independiente de transparencia legislativa. Principios: neutralidad, transparencia, claridad, contexto y trazabilidad.",
     cuerpo: `<h1>Acerca de CULE</h1><p>Control Unificado Legislativo y Económico. Lo que votan. Lo que cuesta.</p><p>CULE.AR es una plataforma ciudadana de transparencia legislativa que permite conocer, consultar y analizar la actividad del Congreso Nacional argentino y los recursos públicos que demanda su funcionamiento. Principios: neutralidad, transparencia, claridad, contexto y trazabilidad.</p>`,
   },
+  poroteo: {
+    titulo: "Poroteo: simulador de votos del Congreso · CULE",
+    descripcion:
+      "Marcá cómo creés que votaría cada diputado o senador y mirá si una propuesta llega a los votos. Lo armás vos: no es un dato ni un pronóstico.",
+    cuerpo: `<h1>Poroteo</h1><p>Marcá cómo creés que votaría cada diputado o senador en funciones y mirá si una propuesta llegaría a los votos, con la regla de mayoría que elijas. Lo armás vos: no es un dato ni un pronóstico de CULE.</p>`,
+  },
   proximamente: {
     titulo: "Próximamente · CULE",
     descripcion: "Medidas que se suman al tablero cuando haya datos de la fuente oficial: recorrido de proyectos, estado de las leyes y sueldos.",
