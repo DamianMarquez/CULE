@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { usePedido, type Votacion, type VotacionesDelAnio } from "../api";
+import { usePedido, type Votacion } from "../api";
 import { Seccion } from "../componentes/Seccion";
+import { useDemorado } from "../componentes/useDemorado";
 import { CAMARAS, type Camara } from "../camaras";
 import { formatearFecha, formatearNumero, normalizar } from "../formato";
 import { EnlaceTablero } from "../componentes/EnlaceTablero";
@@ -15,20 +16,33 @@ const RESULTADOS: Record<NonNullable<Votacion["resultado"]>, string> = {
   negativo: "✗ Negativo",
 };
 
+// "Todos los años" busca en el servidor (en toda la historia de la cámara); un año, en las votaciones de ese año ya traídas.
+const TODOS = "todos";
+const MINIMO_LETRAS = 2;
+
 // Capa para periodistas: cada votación del año, con su fuente y búsqueda por título.
 export function DetalleVotaciones({ camara, anios }: Props) {
-  const [anioElegido, setAnioElegido] = useState<number | null>(null);
+  const [anioElegido, setAnioElegido] = useState<number | typeof TODOS | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [resultado, setResultado] = useState<keyof typeof RESULTADOS | "todos">("todos");
-  const anio = anioElegido !== null && anios.includes(anioElegido) ? anioElegido : anios[anios.length - 1];
-  const pedido = usePedido<VotacionesDelAnio>(`/api/votaciones?camara=${camara}&anio=${anio}`);
+  const enTodos = anioElegido === TODOS;
+  const anio = typeof anioElegido === "number" && anios.includes(anioElegido) ? anioElegido : anios[anios.length - 1];
+  const buscado = useDemorado(busqueda.trim(), 300);
+  const consulta = new URLSearchParams({ camara, texto: buscado, ...(resultado !== "todos" && { resultado }) });
+  const pedido = usePedido<{ votaciones: Votacion[]; total?: number }>(
+    enTodos ? (buscado.length >= MINIMO_LETRAS ? `/api/votaciones/buscar?${consulta}` : null) : `/api/votaciones?camara=${camara}&anio=${anio}`,
+  );
 
   const votaciones = pedido.estado === "listo" ? pedido.datos.votaciones : [];
   const filtro = normalizar(busqueda.trim());
-  const visibles = votaciones.filter(
-    (votacion) =>
-      (resultado === "todos" || votacion.resultado === resultado) && (!filtro || normalizar(votacion.titulo).includes(filtro)),
-  );
+  // En "Todos los años" el servidor ya filtró por título y resultado.
+  const visibles = enTodos
+    ? votaciones
+    : votaciones.filter(
+        (votacion) => (resultado === "todos" || votacion.resultado === resultado) && (!filtro || normalizar(votacion.titulo).includes(filtro)),
+      );
+  const deQue = enTodos ? "todos los años" : String(anio);
+  const total = pedido.estado === "listo" ? (pedido.datos.total ?? votaciones.length) : 0;
 
   return (
     <Seccion
@@ -38,16 +52,18 @@ export function DetalleVotaciones({ camara, anios }: Props) {
       fuentes={votaciones.map((votacion) => votacion.fuente)}
     >
       <div className="filtros">
-        {anios.length > 1 && (
-          <label>
-            Año{" "}
-            <select value={anio} onChange={(evento) => setAnioElegido(Number(evento.target.value))}>
-              {anios.map((opcion) => (
-                <option key={opcion} value={opcion}>{opcion}</option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label>
+          Año{" "}
+          <select
+            value={enTodos ? TODOS : anio}
+            onChange={(evento) => setAnioElegido(evento.target.value === TODOS ? TODOS : Number(evento.target.value))}
+          >
+            {anios.map((opcion) => (
+              <option key={opcion} value={opcion}>{opcion}</option>
+            ))}
+            <option value={TODOS}>Todos los años (buscar por título)</option>
+          </select>
+        </label>
         <label>
           Resultado{" "}
           <select value={resultado} onChange={(evento) => setResultado(evento.target.value as typeof resultado)}>
@@ -63,12 +79,15 @@ export function DetalleVotaciones({ camara, anios }: Props) {
         </label>
       </div>
 
-      {pedido.estado === "cargando" && <p className="aviso">Cargando votaciones de {anio}…</p>}
-      {pedido.estado === "error" && <p className="aviso aviso--error">No pudimos traer las votaciones de {anio}. Probá de nuevo en un rato.</p>}
+      {pedido.estado === "inactivo" && <p className="nota">Escribí al menos {MINIMO_LETRAS} letras del título para buscar en todos los años.</p>}
+      {pedido.estado === "cargando" && <p className="aviso">Cargando votaciones de {deQue}…</p>}
+      {pedido.estado === "error" && <p className="aviso aviso--error">No pudimos traer las votaciones de {deQue}. Probá de nuevo en un rato.</p>}
       {pedido.estado === "listo" && (
         <>
           <p className="nota">
-            {formatearNumero(visibles.length)} de {formatearNumero(votaciones.length)} votaciones de {anio}
+            {enTodos
+              ? `${formatearNumero(total)} votaciones de todos los años coinciden${total > visibles.length ? `: mostramos las ${formatearNumero(visibles.length)} más nuevas` : ""}`
+              : `${formatearNumero(visibles.length)} de ${formatearNumero(votaciones.length)} votaciones de ${anio}`}
           </p>
           <div className="tabla-contenedor">
             <table className="tabla">

@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Cuánto cuesta el Congreso argentino, leyes sancionadas y cómo votan diputados y senadores, con la fuente oficial de cada dato." />
+    <script>
+      // Modo claro u oscuro elegido antes (botón de la barra): se aplica antes de pintar para que no parpadee.
+      try {
+        const tema = localStorage.getItem("cule.tema");
+        if (tema === "claro" || tema === "oscuro") document.documentElement.dataset.tema = tema;
+      } catch {}
+    </script>
     <title>Cuánto cuesta el Congreso y cómo votan diputados y senadores · CULE</title>
   </head>
   <body>

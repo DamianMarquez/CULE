@@ -29,6 +29,21 @@ export function anioActualArgentina(): number {
   return Number(anio);
 }
 
+// "Pérez, Ana" -> ["%perez%", "%ana%"]: mismo criterio que nombre_clave (minúsculas, sin tildes ni comas). Para `like all`.
+export const palabrasParaBuscar = (valor: string | undefined) =>
+  valor
+    ? valor
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "")
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean)
+        .map((palabra) => `%${palabra}%`)
+    : null;
+
+// Una columna de texto en minúsculas y sin tildes, para compararla con palabrasParaBuscar.
+export const SIN_TILDES = (columna: string) => `translate(lower(${columna}), 'áéíóúüñ', 'aeiouun')`;
+
 // Número entero positivo de un parámetro de la URL (id, acta, número de ley); null si no es válido.
 export const leerId = (valor: unknown) => (typeof valor === "string" && /^\d{1,9}$/.test(valor) ? Number(valor) : null);
 
