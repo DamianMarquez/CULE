@@ -14,6 +14,7 @@ import { LICENCIA } from "./descargas.js";
 import { resumenGasto } from "./gasto.js";
 import { buscarLey, resumenLeyes } from "./leyes.js";
 import { URL_PUBLICA, urlLegislador, urlLey, urlVotacion } from "./urls.js";
+import { viajesDe } from "./viajes.js";
 import {
   bloquesDeAnios,
   buscarActa,
@@ -138,6 +139,34 @@ function crearServidor(): McpServer {
         nota:
           "El bloque es el que figura en el acta al momento de votar. Votos de la más nueva a la más vieja. Mandatos según la nómina oficial " +
           "(Diputados desde 2007): votaciones y ausencias de cada mandato cuentan desde que asumió hasta que dejó la banca.",
+      });
+    },
+  );
+
+  servidor.registerTool(
+    "viajes_de_diputado",
+    {
+      title: "Viajes de un diputado pagados por la cámara",
+      description:
+        "Misiones oficiales al exterior (desde 2015: fechas, lugar, motivo, quién invita, viáticos) y pasajes dentro del país (desde 2018: mes, aéreo o terrestre, origen, destino, cantidad de tramos) de un diputado, según los datos abiertos de la HCDN. Solo Diputados publica estos datos.",
+      inputSchema: z.object({ legislador_id: z.number().int().positive().describe("id de buscar_legislador (cámara diputados)") }),
+      annotations: SOLO_LECTURA,
+    },
+    async ({ legislador_id: id }) => {
+      registrarUso("viajes_de_diputado");
+      const legislador = await buscarLegislador("diputados", id);
+      if (!legislador) return fallar(`No existe el diputado ${id}. Buscalo con buscar_legislador.`);
+      const { misiones, viajesNacionales, fuentesViajes } = await viajesDe("diputados", id);
+      return responder({
+        legislador: { ...legislador, camara: "diputados", urlCule: `${URL_PUBLICA}${urlLegislador("diputados", id, legislador.nombre)}` },
+        misiones: recortarFilas(misiones),
+        viajesNacionales: recortarFilas(viajesNacionales),
+        fuentes: fuentesViajes,
+        nota:
+          "Lugares, motivos y viáticos van como los publica cada archivo de la HCDN (el formato cambia de un año a otro). " +
+          "Los viajes nacionales son pasajes pagados por la cámara: la mayoría son idas y vueltas entre la Ciudad de Buenos Aires y " +
+          "la provincia que representa, así que dependen de la distancia y no sirven para comparar diputados entre sí. " +
+          "En 2018 y 2019 la fuente no informa el mes: desde y hasta son el semestre.",
       });
     },
   );

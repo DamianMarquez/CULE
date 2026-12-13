@@ -78,6 +78,7 @@ const PILARES: Pilar[] = [
     hay: [
       "Ficha de cada diputado y senador, con su historial de votaciones",
       "Sus mandatos y el presentismo de cada uno",
+      "Viajes de cada diputado pagados por la cámara",
       "Bloques por los que pasó cada uno",
       "Cohesión y presentismo de cada bloque",
     ],

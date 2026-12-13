@@ -43,6 +43,13 @@ const COLUMNA_FUENTE: Columna[] = [
   { nombre: "fuente_url", descripcion: "Dirección de la fuente original" },
 ];
 
+// Viajes: la url de la ficha va después del id, y la fuente al final como en todos los conjuntos.
+const conUrlDelDiputado = (fila: Fila) => {
+  const { legislador, archivo, fuente, fuente_url, ...resto }: Fila = conFuente(fila);
+  const url_cule = legislador ? `${URL_PUBLICA}${urlLegislador("diputados", fila.legislador_id as number, legislador as string)}` : null;
+  return { ...resto, url_cule, archivo, fuente, fuente_url };
+};
+
 const CONJUNTOS: Conjunto[] = [
   {
     id: "votaciones",
@@ -140,6 +147,74 @@ const CONJUNTOS: Conjunto[] = [
           [camara],
         )
       ).map((fila) => ({ ...fila, url_cule: `${URL_PUBLICA}${urlLegislador(camara, fila.legislador_id as number, fila.nombre as string)}` })),
+  },
+  {
+    id: "misiones-oficiales",
+    titulo: "Misiones oficiales de diputados",
+    descripcion:
+      "Viajes al exterior de diputados autorizados por la Cámara, desde 2015: una fila por diputado y viaje. Lugar, motivo y viáticos como los publica cada archivo de la HCDN.",
+    porCamara: false,
+    porAnio: false,
+    columnas: [
+      { nombre: "inicio", descripcion: "Fecha de inicio" },
+      { nombre: "fin", descripcion: "Fecha de fin" },
+      { nombre: "nombre", descripcion: "Diputado, como figura en la fuente" },
+      { nombre: "bloque", descripcion: "Bloque, como figura en la fuente" },
+      { nombre: "lugar", descripcion: "Destino" },
+      { nombre: "motivo", descripcion: "Motivo del viaje" },
+      { nombre: "invita", descripcion: "Institución que invita (no figura en 2015-2017)" },
+      { nombre: "viaticos_otorgados", descripcion: "Viáticos otorgados, texto como lo publica la fuente" },
+      { nombre: "viaticos_consumidos", descripcion: "Viáticos consumidos, texto como lo publica la fuente" },
+      { nombre: "legislador_id", descripcion: "Id del diputado en cule.ar (vacío si no se pudo unir con las actas)" },
+      { nombre: "url_cule", descripcion: "Ficha del diputado en cule.ar" },
+      { nombre: "archivo", descripcion: "Archivo de la fuente donde figura" },
+      ...COLUMNA_FUENTE,
+    ],
+    filas: async () =>
+      (
+        await consultar(
+          `select m.inicio::text, m.fin::text, m.nombre, m.bloque, m.lugar, m.motivo, m.invita, m.viaticos_otorgados,
+                  m.viaticos_consumidos, m.legislador_id, l.nombre as legislador, m.archivo, ${FUENTE_JSON} as fuente
+             from mision_oficial m
+             left join legislador l on l.id = m.legislador_id
+             join fuente f on f.id = m.fuente_id
+            order by m.inicio, m.nombre`,
+          [],
+        )
+      ).map(conUrlDelDiputado),
+  },
+  {
+    id: "viajes-nacionales",
+    titulo: "Viajes nacionales de diputados",
+    descripcion:
+      "Pasajes dentro del país pagados por la Cámara, desde 2018, agrupados por diputado, mes (semestre en 2018-2019), tipo, origen y destino. La mayoría son idas y vueltas entre la Ciudad de Buenos Aires y la provincia de cada diputado: dependen de la distancia.",
+    porCamara: false,
+    porAnio: false,
+    columnas: [
+      { nombre: "desde", descripcion: "Primer día del mes (o del semestre en 2018-2019)" },
+      { nombre: "hasta", descripcion: "Último día del mes (o del semestre)" },
+      { nombre: "nombre", descripcion: "Diputado, como figura en la fuente" },
+      { nombre: "tipo", descripcion: "aereo o terrestre (vacío en 2018-2019)" },
+      { nombre: "origen", descripcion: "Origen, como figura en la fuente" },
+      { nombre: "destino", descripcion: "Destino, como figura en la fuente" },
+      { nombre: "tramos", descripcion: "Pasajes de ida o de vuelta con esos datos" },
+      { nombre: "legislador_id", descripcion: "Id del diputado en cule.ar (vacío si no se pudo unir con las actas)" },
+      { nombre: "url_cule", descripcion: "Ficha del diputado en cule.ar" },
+      { nombre: "archivo", descripcion: "Archivo de la fuente donde figura" },
+      ...COLUMNA_FUENTE,
+    ],
+    filas: async () =>
+      (
+        await consultar(
+          `select n.desde::text, n.hasta::text, n.nombre, n.tipo, n.origen, n.destino, n.tramos, n.legislador_id,
+                  l.nombre as legislador, n.archivo, ${FUENTE_JSON} as fuente
+             from viaje_nacional n
+             left join legislador l on l.id = n.legislador_id
+             join fuente f on f.id = n.fuente_id
+            order by n.desde, n.nombre, n.origen, n.destino`,
+          [],
+        )
+      ).map(conUrlDelDiputado),
   },
   {
     id: "leyes",

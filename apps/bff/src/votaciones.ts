@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { anioActualArgentina, FUENTE_JSON, leerAnios, leerId, palabrasParaBuscar, SIN_TILDES, type Fuente } from "./comun.js";
 import { pool } from "./db.js";
+import { viajesDe } from "./viajes.js";
 
 export const CAMARAS = ["diputados", "senado"] as const;
 export type Camara = (typeof CAMARAS)[number];
@@ -731,12 +732,23 @@ votacionesRouter.get("/legisladores/:id", async (req, res) => {
     res.status(404).json({ error: "No existe ese legislador en esta cámara" });
     return;
   }
-  const [bloques, votos, { mandatos, fuentesMandatos }] = await Promise.all([
+  const [bloques, votos, { mandatos, fuentesMandatos }, { misiones, viajesNacionales, fuentesViajes }] = await Promise.all([
     tramosDeBloque(camara, id),
     historialDeVotos(camara, anios, id),
     mandatosDe(camara, id),
+    viajesDe(camara, id),
   ]);
-  res.json({ camara, anios, legislador, bloques, ...votos, mandatos, fuentes: [...votos.fuentes, ...fuentesMandatos] });
+  res.json({
+    camara,
+    anios,
+    legislador,
+    bloques,
+    ...votos,
+    mandatos,
+    misiones,
+    viajesNacionales,
+    fuentes: [...votos.fuentes, ...fuentesMandatos, ...fuentesViajes],
+  });
 });
 
 // Su voto en cada votación de los años pedidos, si coincidió con su bloque y el link al acta. La usan /api y el MCP.
