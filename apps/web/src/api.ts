@@ -70,6 +70,34 @@ export interface UltimasVotaciones {
   votaciones: Pick<Votacion, "actaId" | "fechaHora" | "titulo" | "resultado" | "afirmativos" | "negativos" | "abstenciones" | "ausentes" | "fuente">[];
 }
 
+// Votaciones y leyes durante cada mandato presidencial, con las más ajustadas según una regla automática.
+export interface LineaDeTiempo {
+  votacionesDesde: string | null;
+  leyesDesde: string | null;
+  presidencias: {
+    nombre: string;
+    desde: string;
+    // Inicio de la siguiente; null = en curso.
+    hasta: string | null;
+    interino: boolean;
+    votaciones: number;
+    afirmativas: number;
+    negativas: number;
+    leyes: number;
+    masAjustadas: (Pick<Votacion, "actaId" | "fechaHora" | "titulo" | "resultado" | "afirmativos" | "negativos" | "abstenciones" | "ausentes" | "urlActaOficial">)[];
+  }[];
+  criterio: string;
+  fuentes: Fuente[];
+}
+
+// Bancas de hoy para el poroteo: de la nómina oficial o, si no está cargada, de la última votación.
+export interface Composicion {
+  bancas: number;
+  origen: "nomina" | "ultima_votacion";
+  miembros: { id: string; nombre: string; distrito: string | null; bloque: string; legisladorId: number | null }[];
+  fuentes: Fuente[];
+}
+
 export type Voto = "afirmativo" | "negativo" | "abstencion" | "ausente" | "presidente" | "sin_votar";
 type VotoEmitido = Extract<Voto, "afirmativo" | "negativo" | "abstencion">;
 

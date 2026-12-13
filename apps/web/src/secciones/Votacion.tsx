@@ -84,6 +84,8 @@ export function Votacion({ camara, actaId }: Props) {
             <a href={datos.votacion.urlActaOficial} target="_blank" rel="noreferrer">
               Acta oficial {datos.votacion.actaId} ↗
             </a>
+            {" · "}
+            <a href={`/poroteo?camara=${camara}&acta=${actaId}`}>Usar como punto de partida del poroteo</a>
           </p>
           <p className={`resultado resultado--${datos.votacion.resultado ?? "sin-dato"}`}>
             {datos.votacion.resultado === "afirmativo" && "✓ Aprobada (resultado afirmativo)"}

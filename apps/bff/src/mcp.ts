@@ -13,6 +13,7 @@ import { pool } from "./db.js";
 import { LICENCIA } from "./descargas.js";
 import { resumenGasto } from "./gasto.js";
 import { buscarLey, resumenLeyes } from "./leyes.js";
+import { lineaDeTiempo } from "./presidencias.js";
 import { URL_PUBLICA, urlLegislador, urlLey, urlVotacion } from "./urls.js";
 import { viajesDe } from "./viajes.js";
 import {
@@ -139,6 +140,26 @@ function crearServidor(): McpServer {
         nota:
           "El bloque es el que figura en el acta al momento de votar. Votos de la más nueva a la más vieja. Mandatos según la nómina oficial " +
           "(Diputados desde 2007): votaciones y ausencias de cada mandato cuentan desde que asumió hasta que dejó la banca.",
+      });
+    },
+  );
+
+  servidor.registerTool(
+    "votaciones_por_presidencia",
+    {
+      title: "Votaciones y leyes por presidencia",
+      description:
+        "Cada mandato presidencial (según la nómina oficial) con las votaciones nominales de la cámara, cuántas se aprobaron, las leyes sancionadas por el Congreso en ese tiempo y las 5 votaciones más ajustadas (menor diferencia entre a favor y en contra: regla automática, no una selección).",
+      inputSchema: z.object({ camara }),
+      annotations: SOLO_LECTURA,
+    },
+    async ({ camara: deCamara }) => {
+      registrarUso("votaciones_por_presidencia");
+      return responder({
+        ...(await lineaDeTiempo(deCamara)),
+        nota:
+          "Ubica las votaciones en el tiempo: no dice que las haya impulsado el Presidente. Antes de votacionesDesde y leyesDesde no hay datos cargados " +
+          "(no son ceros). Las leyes las sanciona el Congreso, no la cámara sola.",
       });
     },
   );

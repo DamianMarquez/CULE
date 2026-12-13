@@ -419,3 +419,52 @@ th.tabla__postura { max-width: 120px; overflow: hidden; text-overflow: ellipsis;
 .hemiciclo__lienzo svg { display: block; width: 100%; max-width: 560px; margin: 0 auto; }
 .hemiciclo circle { cursor: pointer; stroke: var(--superficie); stroke-width: 0.004; }
 .hemiciclo .hemiciclo__banca--enfocada { stroke: var(--texto); stroke-width: 0.012; }
+
+/* Línea de tiempo por presidencia: un tramo por mandato, con su largo real */
+.linea-tiempo { display: flex; gap: 2px; margin: 8px 0; overflow: hidden; border-radius: 8px; }
+.linea-tiempo__tramo {
+  flex-basis: 0;
+  min-width: 3px;
+  min-height: 52px;
+  padding: 6px 4px;
+  border: 0;
+  background: color-mix(in srgb, var(--serie-1) 22%, var(--superficie));
+  color: var(--texto);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.linea-tiempo__tramo small { font-weight: 400; color: var(--texto-secundario); }
+.linea-tiempo__tramo--sin-datos { background: var(--grilla); }
+.linea-tiempo__tramo--interino { background: var(--texto-secundario); }
+.linea-tiempo__tramo:hover { outline: 2px solid var(--acento); outline-offset: -2px; }
+.linea-tiempo__tramo[aria-pressed="true"] { background: var(--texto); color: var(--superficie); }
+.linea-tiempo__tramo[aria-pressed="true"] small { color: inherit; opacity: 0.8; }
+@media (max-width: 640px) {
+  /* En el celular la línea se desliza de costado para que cada nombre entre entero. */
+  .linea-tiempo { overflow-x: auto; }
+  .linea-tiempo__tramo:not(.linea-tiempo__tramo--interino) { min-width: 72px; }
+}
+.lista-ajustadas { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 12px; }
+.lista-ajustadas li { display: grid; gap: 4px; }
+
+/* Poroteo */
+.resultado-poroteo { margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; font-weight: 600; background: var(--fondo); border-left: 4px solid var(--grilla); }
+.resultado-poroteo--llega { border-left-color: var(--serie-1); }
+.resultado-poroteo--no-llega { border-left-color: var(--serie-2); }
+.bloques-poroteo { display: grid; gap: 8px; margin-top: 8px; }
+.bloque-poroteo { border: 1px solid var(--grilla); border-radius: 8px; padding: 10px 12px; }
+.bloque-poroteo summary { cursor: pointer; display: grid; gap: 6px; }
+.integrantes-poroteo { list-style: none; margin: 8px 0 0; padding: 0; }
+.integrantes-poroteo li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 6px 0; border-top: 1px solid var(--grilla); font-size: 0.875rem; }
+.chip--afirmativo[aria-pressed="true"] { background: var(--serie-1); border-color: var(--serie-1); color: #fff; }
+.chip--negativo[aria-pressed="true"] { background: var(--serie-2); border-color: var(--serie-2); color: #fff; }
+.chip--abstencion[aria-pressed="true"] { background: var(--serie-4); border-color: var(--serie-4); color: #191919; }
+a.chip { text-decoration: none; }

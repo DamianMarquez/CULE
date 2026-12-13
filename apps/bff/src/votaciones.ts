@@ -141,7 +141,7 @@ interface PresentismoLegislador {
   sesionesParcial: number;
 }
 
-function leerCamara(valor: unknown): Camara | null {
+export function leerCamara(valor: unknown): Camara | null {
   if (valor === undefined) return "diputados";
   return CAMARAS.find((camara) => camara === valor) ?? null;
 }

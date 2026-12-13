@@ -18,7 +18,8 @@ Cómo leer los datos:
 - [Tablero del Senado](https://cule.ar/senado)
 - [Cuánto cuesta el Congreso](https://cule.ar/costo-del-congreso): gasto por año desde 2017 y costo por ley, por artículo y por sesión
 - [Leyes sancionadas](https://cule.ar/leyes-sancionadas): leyes y artículos por año, y las últimas sancionadas
-- [Cómo votaron los diputados](https://cule.ar/votaciones/diputados) y [los senadores](https://cule.ar/votaciones/senado): votaciones por año, las últimas y quiénes votaron
+- [Cómo votaron los diputados](https://cule.ar/votaciones/diputados) y [los senadores](https://cule.ar/votaciones/senado): votaciones por año, las últimas, quiénes votaron y votaciones por presidencia (con las más ajustadas de cada una, por regla automática)
+- [Poroteo](https://cule.ar/poroteo): simulador donde cada usuario marca cómo cree que votaría cada legislador. Lo arma el usuario: no es un dato ni un pronóstico de CULE
 - Una votación: https://cule.ar/votacion/{diputados|senado}/{número de acta}. Resultado y cómo votó cada bloque y cada legislador
 - Un legislador: https://cule.ar/legislador/{diputados|senado}/{id}-{nombre}. Bloques por los que pasó y cómo votó
 - [Una ley](https://cule.ar/ley/27430): https://cule.ar/ley/{número}. Fechas, artículos y texto oficial
