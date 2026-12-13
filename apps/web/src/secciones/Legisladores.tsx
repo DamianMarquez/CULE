@@ -6,7 +6,7 @@ import { Fuentes } from "../componentes/Fuentes";
 import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
 import { CAMARAS, type Camara } from "../camaras";
-import { describirAnios, fechaParaPlanilla, formatearFecha, formatearNumero, normalizar } from "../formato";
+import { describirAnios, fechaDeDia, fechaParaPlanilla, formatearFecha, formatearNumero, formatearPorcentaje, normalizar } from "../formato";
 import { EnlaceTablero } from "../componentes/EnlaceTablero";
 import { cambiarAniosDelLink, cambiarLink, idDelLegislador, irASeccion, legisladorEnLink, useParametroDelLink } from "../navegacion";
 
@@ -47,6 +47,87 @@ const FILTROS_VOTO = {
 };
 type FiltroVoto = keyof typeof FILTROS_VOTO;
 
+// Mandatos según la nómina oficial de la cámara: período legal, cuándo asumió o dejó la banca si fue distinto, con qué
+// partido o bloques, y su presentismo en las votaciones de ese período.
+function Mandatos({ camara, nombre, mandatos, fuentes }: { camara: Camara; nombre: string } & Pick<FichaLegislador, "mandatos" | "fuentes">) {
+  const textos = CAMARAS[camara];
+  const desde = camara === "diputados" ? " Diputados publica los mandatos desde 2007." : "";
+  if (mandatos.length === 0) {
+    return <p className="nota">La nómina oficial no tiene mandatos que podamos unir con este nombre.{desde}</p>;
+  }
+  const paginaOficial = mandatos[mandatos.length - 1].urlOficial;
+  const detalle = (mandato: FichaLegislador["mandatos"][number]) =>
+    [mandato.asumio && `Asumió el ${fechaDeDia(mandato.asumio)}`, mandato.cese && `Dejó la banca el ${fechaDeDia(mandato.cese)}`]
+      .filter(Boolean)
+      .join(" · ");
+  const conQue = (mandato: FichaLegislador["mandatos"][number]) =>
+    mandato.partido ?? (mandato.bloques.map((bloque) => bloque.nombre).join(" → ") || "—");
+
+  return (
+    <>
+      <p className="nota">
+        Según la nómina oficial {textos.deLaCamara}.{desde} Votaciones y ausencias de cada mandato cuentan desde que asumió hasta que dejó
+        la banca.
+        {paginaOficial && (
+          <>
+            {" "}
+            <a href={paginaOficial} target="_blank" rel="noreferrer">Su página en el sitio del Senado ↗</a>
+          </>
+        )}
+      </p>
+      <DescargarDatos
+        titulo={`Mandatos de ${nombre}`}
+        detalle={textos.nombre}
+        datos={() => ({
+          columnas: ["Inicio legal", "Fin legal", "Asumió", "Dejó la banca", "Provincia", camara === "senado" ? "Partido o alianza" : "Bloques", "Votaciones", "Ausencias", "Observaciones"],
+          filas: mandatos.map((mandato) => [
+            mandato.inicio,
+            mandato.fin,
+            mandato.asumio,
+            mandato.cese,
+            mandato.distrito,
+            conQue(mandato),
+            mandato.votaciones,
+            mandato.ausencias,
+            mandato.observaciones,
+          ]),
+        })}
+        fuentes={fuentes}
+      />
+      <div className="tabla-contenedor">
+        <table className="tabla">
+          <thead>
+            <tr>
+              <th>Período</th>
+              <th>Provincia</th>
+              <th>{camara === "senado" ? "Partido o alianza" : "Bloques"}</th>
+              <th className="tabla__numero">Votaciones</th>
+              <th className="tabla__numero">Ausente</th>
+            </tr>
+          </thead>
+          <tbody>
+            {mandatos.map((mandato) => (
+              <tr key={`${mandato.idOficial}-${mandato.inicio}-${mandato.asumio}`}>
+                <td>
+                  {fechaDeDia(mandato.inicio)} – {fechaDeDia(mandato.fin)}
+                  {detalle(mandato) && <small className="tabla__extra">{detalle(mandato)}</small>}
+                  {mandato.observaciones && <small className="tabla__extra">{mandato.observaciones}</small>}
+                </td>
+                <td>{mandato.distrito ?? "—"}</td>
+                <td>{conQue(mandato)}</td>
+                <td className="tabla__numero">{formatearNumero(mandato.votaciones)}</td>
+                <td className="tabla__numero">
+                  {mandato.votaciones === 0 ? "—" : formatearPorcentaje(mandato.ausencias, mandato.votaciones)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
 function Ficha({ camara, anios, id }: Props & { id: number }) {
   const textos = CAMARAS[camara];
   const [mostrados, setMostrados] = useState(DE_A);
@@ -60,7 +141,7 @@ function Ficha({ camara, anios, id }: Props & { id: number }) {
   if (pedido.estado === "cargando") return <p className="aviso">Cargando la ficha…</p>;
   if (pedido.estado === "error") return <p className="aviso aviso--error">No encontramos a ese {textos.legislador}.</p>;
 
-  const { legislador, bloques, bloquesGrandes, historial, fuentes } = pedido.datos;
+  const { legislador, bloques, bloquesGrandes, mandatos, historial, fuentes } = pedido.datos;
   const ausencias = historial.filter((voto) => voto.voto === "ausente").length;
   const comparables = historial.filter((voto) => voto.conSuBloque !== null);
   const conSuBloque = comparables.filter((voto) => voto.conSuBloque).length;
@@ -94,6 +175,9 @@ function Ficha({ camara, anios, id }: Props & { id: number }) {
           </li>
         ))}
       </ol>
+
+      <h4 className="panel__subtitulo">Mandatos</h4>
+      <Mandatos camara={camara} nombre={legislador.nombre} mandatos={mandatos} fuentes={fuentes} />
 
       {historial.length === 0 ? (
         <p className="aviso">

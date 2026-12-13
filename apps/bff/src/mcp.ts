@@ -21,6 +21,7 @@ import {
   buscarLegisladores,
   buscarVotaciones,
   historialDeVotos,
+  mandatosDe,
   resumenVotaciones,
   tramosDeBloque,
 } from "./votaciones.js";
@@ -110,7 +111,7 @@ function crearServidor(): McpServer {
     {
       title: "Cómo votó un legislador",
       description:
-        "Bloques por los que pasó y su voto en cada votación nominal (afirmativo, negativo, abstención, ausente), si coincidió con su bloque, qué votó la mayoría de los bloques más grandes (posturas: partido = empató, ausente = nadie presente) y el acta oficial. Filtrable por años y por palabras del título.",
+        "Bloques por los que pasó y su voto en cada votación nominal (afirmativo, negativo, abstención, ausente), sus mandatos (período, partido o alianza, presentismo), si coincidió con su bloque, qué votó la mayoría de los bloques más grandes (posturas: partido = empató, ausente = nadie presente) y el acta oficial. Filtrable por años y por palabras del título.",
       inputSchema: z.object({ camara, legislador_id: z.number().int().positive().describe("id de buscar_legislador"), anios, texto }),
       annotations: SOLO_LECTURA,
     },
@@ -118,7 +119,7 @@ function crearServidor(): McpServer {
       registrarUso("votos_de_legislador");
       const legislador = await buscarLegislador(deCamara, id);
       if (!legislador) return fallar(`No existe el legislador ${id} en ${deCamara}. Buscalo con buscar_legislador.`);
-      const tramos = await tramosDeBloque(deCamara, id);
+      const [tramos, { mandatos, fuentesMandatos }] = await Promise.all([tramosDeBloque(deCamara, id), mandatosDe(deCamara, id)]);
       const desde = tramos.length > 0 ? new Date(tramos[0].desde).getFullYear() : anioActualArgentina();
       const hasta = tramos.length > 0 ? new Date(tramos[tramos.length - 1].hasta).getFullYear() : anioActualArgentina();
       const aniosDeConsulta = pedidos ?? Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i);
@@ -130,10 +131,13 @@ function crearServidor(): McpServer {
       return responder({
         legislador: { ...legislador, camara: deCamara, urlCule: `${URL_PUBLICA}${urlLegislador(deCamara, id, legislador.nombre)}` },
         bloques: tramos,
+        mandatos,
         totales: { votaciones: votos.length, afirmativo: cuenta("afirmativo"), negativo: cuenta("negativo"), abstencion: cuenta("abstencion"), ausente: cuenta("ausente") },
         votos: recortarFilas(votos),
-        fuentes,
-        nota: "El bloque es el que figura en el acta al momento de votar. Votos de la más nueva a la más vieja.",
+        fuentes: [...fuentes, ...fuentesMandatos],
+        nota:
+          "El bloque es el que figura en el acta al momento de votar. Votos de la más nueva a la más vieja. Mandatos según la nómina oficial " +
+          "(Diputados desde 2007): votaciones y ausencias de cada mandato cuentan desde que asumió hasta que dejó la banca.",
       });
     },
   );

@@ -440,6 +440,20 @@ const TRAMOS_DE_BLOQUE = `
    group by tramo, bloque
    order by tramo`;
 
+// Mandatos de un legislador con el presentismo de cada uno y el link a su página oficial (solo el Senado tiene una por id).
+// La usan /api y el MCP.
+export async function mandatosDe(camara: Camara, id: number) {
+  const { rows } = await pool.query<{ idOficial: string; fuente: Fuente }>(MANDATOS, [camara, id]);
+  const fuentesMandatos = [...new Map(rows.map(({ fuente }) => [fuente.url, fuente])).values()];
+  return {
+    mandatos: rows.map(({ fuente: _fuente, ...mandato }) => ({
+      ...mandato,
+      urlOficial: camara === "senado" ? `https://www.senado.gob.ar/senadores/senador/${mandato.idOficial}` : null,
+    })),
+    fuentesMandatos,
+  };
+}
+
 // Su voto en cada votación de los años pedidos y si coincidió con la postura de su bloque (null si no aplica).
 // Además, qué votó la mayoría de cada uno de los bloques más grandes en esas votaciones (por cantidad de votos): "partido" si
 // empató, "ausente" si no hubo nadie presente; sin clave si ese bloque no estaba en esa votación.
@@ -468,6 +482,33 @@ const HISTORIAL = `
     ${JOIN_POSTURA}
    where vo.legislador_id = $3
    order by v.fecha_hora desc, v.numero desc`;
+
+// Mandatos según la nómina oficial (tabla mandato), con su presentismo en las votaciones de cada período: desde que
+// asumió hasta que dejó la banca o terminó el período legal.
+const MANDATOS = `
+  select m.id_oficial as "idOficial",
+         m.distrito,
+         m.inicio::text,
+         m.fin::text,
+         m.asumio::text,
+         m.cese::text,
+         m.partido,
+         m.bloques,
+         m.observaciones,
+         c.votaciones,
+         c.ausencias,
+         ${FUENTE_JSON} as fuente
+    from mandato m
+    join fuente f on f.id = m.fuente_id
+    cross join lateral (
+      select count(*)::int as votaciones, count(*) filter (where vo.voto = 'ausente')::int as ausencias
+        from voto vo
+        join votacion v on v.id = vo.votacion_id
+       where vo.legislador_id = m.legislador_id
+         and (v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::date between coalesce(m.asumio, m.inicio) and coalesce(m.cese, m.fin)
+    ) c
+   where m.camara = $1 and m.legislador_id = $2
+   order by m.inicio, coalesce(m.asumio, m.inicio)`;
 
 export type Voto = "afirmativo" | "negativo" | "abstencion" | "ausente" | "presidente" | "sin_votar";
 type PosturaDeBloque = "afirmativo" | "negativo" | "abstencion" | "partido" | "ausente";
@@ -690,8 +731,12 @@ votacionesRouter.get("/legisladores/:id", async (req, res) => {
     res.status(404).json({ error: "No existe ese legislador en esta cámara" });
     return;
   }
-  const [bloques, votos] = await Promise.all([tramosDeBloque(camara, id), historialDeVotos(camara, anios, id)]);
-  res.json({ camara, anios, legislador, bloques, ...votos });
+  const [bloques, votos, { mandatos, fuentesMandatos }] = await Promise.all([
+    tramosDeBloque(camara, id),
+    historialDeVotos(camara, anios, id),
+    mandatosDe(camara, id),
+  ]);
+  res.json({ camara, anios, legislador, bloques, ...votos, mandatos, fuentes: [...votos.fuentes, ...fuentesMandatos] });
 });
 
 // Su voto en cada votación de los años pedidos, si coincidió con su bloque y el link al acta. La usan /api y el MCP.
