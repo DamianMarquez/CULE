@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { usePedido, type PresentismoLegisladores } from "../api";
 import { AccionesGrafico } from "../componentes/AccionesGrafico";
+import { ComoLeer } from "../componentes/ComoLeer";
+import { DescargarDatos } from "../componentes/DescargarDatos";
 import { EJE_X, EJE_Y, TOOLTIP } from "../componentes/estiloGraficos";
 import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
@@ -173,6 +175,10 @@ export function Presentismo({ camara, anios }: Props) {
                 lienzo={lienzo}
                 titulo={`Cuántos ${textos.legisladores} hay en cada tramo de ausencias a ${medida.unidad}`}
                 detalle={`${describirAnios(anios)} · Con al menos ${medida.minimo} ${medida.unidad}`}
+                datos={() => ({
+                  columnas: [`Ausencias a ${medida.unidad}`, textos.columnaPlural],
+                  filas: distribucion.map((fila) => [fila.tramo, fila.legisladores]),
+                })}
               />
             </figcaption>
             <div ref={lienzo}>
@@ -186,13 +192,40 @@ export function Presentismo({ camara, anios }: Props) {
               </BarChart>
             </ResponsiveContainer>
             </div>
+            <ComoLeer>
+              <p>
+                Cada barra junta a los {textos.legisladores} según qué parte de {medida.unidad} faltaron: la primera, de 0 a 10%; la última,
+                de 90 a 100%. La altura es cuántos {textos.legisladores} caen en ese tramo. Quedan afuera quienes tuvieron menos de{" "}
+                {medida.minimo} {medida.unidad} (por ejemplo, quien asumió hace poco), porque con tan pocas el porcentaje no dice mucho.
+                Para ver quién es quién, usá el ranking de abajo.
+              </p>
+            </ComoLeer>
           </figure>
         </>
       )}
 
       {datos && (
         <>
-          <h3 className="seccion__subtitulo">Ranking de {textos.legisladores}</h3>
+          <div className="seccion__subtitulo-con-acciones">
+            <h3 className="seccion__subtitulo">Ranking de {textos.legisladores}</h3>
+            <DescargarDatos
+              titulo={`Ausencias de ${textos.legisladores}`}
+              detalle={[describirAnios(anios), bloque, provincia, filtro && `"${busqueda.trim()}"`].filter(Boolean).join(" · ")}
+              datos={() => ({
+                columnas: [textos.columna, "Bloque", "Provincia", "Votaciones", "Ausente a votaciones", "Sesiones", "Ausente a la sesión", "A medias"],
+                filas: visibles.map((legislador) => [
+                  legislador.nombre,
+                  legislador.ultimoBloque,
+                  legislador.distrito,
+                  legislador.votaciones,
+                  legislador.ausencias,
+                  legislador.sesiones,
+                  legislador.sesionesAusente,
+                  legislador.sesionesParcial,
+                ]),
+              })}
+            />
+          </div>
           <div className="filtros">
             <label className="filtros__busqueda">
               Buscar {textos.legislador}{" "}

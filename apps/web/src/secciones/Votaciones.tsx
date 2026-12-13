@@ -58,6 +58,13 @@ export function Votaciones({ filas, camara, avisos, aclaracion, variosAnios, onE
             filas={filas}
             series={[{ clave: "votaciones", nombre: "Votaciones", color: "var(--serie-1)" }]}
             onElegirAnio={onElegirAnio}
+            comoLeer={
+              <p>
+                Cada barra es un año y su altura es la cantidad de votaciones nominales {CAMARAS[camara].enLaCamara}: las que registran cómo
+                votó cada {CAMARAS[camara].legislador}. No cuenta las votaciones a mano alzada ni dice cuántas leyes salieron. Pocas
+                votaciones puede querer decir pocas sesiones o pocas actas publicadas por la Cámara: mirá los avisos de arriba.
+              </p>
+            }
           />
           <GraficoPorAnio
             titulo="Resultado de las votaciones por año"
@@ -67,6 +74,12 @@ export function Votaciones({ filas, camara, avisos, aclaracion, variosAnios, onE
               { clave: "negativas", nombre: "Negativo", color: "var(--serie-2)" },
             ]}
             onElegirAnio={onElegirAnio}
+            comoLeer={
+              <p>
+                Cada barra es un año, partida en votaciones que salieron afirmativas (se aprobó lo que se votaba) y negativas (se rechazó).
+                Un mismo proyecto se vota varias veces (en general y por artículo), así que esto no es la cantidad de leyes aprobadas.
+              </p>
+            }
           />
         </div>
       ) : (

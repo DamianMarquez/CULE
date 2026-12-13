@@ -1,5 +1,6 @@
 import { usePedido, type ActividadPorDia } from "../api";
 import { NIVELES, CalendarioActividad } from "../componentes/CalendarioActividad";
+import { ComoLeer } from "../componentes/ComoLeer";
 import { Seccion } from "../componentes/Seccion";
 import { CAMARAS, type Camara } from "../camaras";
 
@@ -39,6 +40,14 @@ export function Actividad({ camara, anios }: Props) {
               <CalendarioActividad key={anio} anio={anio} titulo={`Votaciones por día ${CAMARAS[camara].enLaCamara}`} porDia={porAnio.get(anio)!} />
             ))}
           </div>
+          <ComoLeer>
+            <p>
+              Cada columna es una semana, de lunes (arriba) a domingo (abajo), y los meses van de izquierda a derecha. Un cuadradito con
+              color es un día con votaciones nominales; cuanto más intenso, más votaciones hubo. Un día puede tener muchas votaciones porque
+              una ley se vota en general y después artículo por artículo. Los días sin color pueden tener sesiones sin votación nominal,
+              reuniones de comisión o trabajo que no queda en actas.
+            </p>
+          </ComoLeer>
         </>
       )}
     </Seccion>

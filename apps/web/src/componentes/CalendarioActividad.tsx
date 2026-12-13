@@ -61,6 +61,7 @@ export function CalendarioActividad({ anio, titulo, porDia }: Props) {
           titulo={`${titulo} en ${anio}`}
           detalle={`${formatearNumero(total)} votaciones en ${formatearNumero(porDia.size)} días. Cuanto más intenso el color, más votaciones ese día`}
           leyenda={NIVELES.map((nivel, i) => ({ nombre: nivel.nombre, clase: `calendario__dia--${i}` }))}
+          datos={() => ({ columnas: ["Fecha", "Votaciones"], filas: [...porDia].sort().map(([dia, votaciones]) => [dia, votaciones]) })}
         />
       </figcaption>
       <div className="calendario__lienzo" ref={lienzo}>

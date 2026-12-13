@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { usePedido, type Acta, type Voto } from "../api";
-import { BarraVotos, LeyendaVotos, NOMBRE_VOTO } from "../componentes/BarraVotos";
+import { BarraVotos, LeyendaVotos, NOMBRE_VOTO, ORDEN_VOTOS } from "../componentes/BarraVotos";
+import { ComoLeer } from "../componentes/ComoLeer";
+import { DescargarDatos } from "../componentes/DescargarDatos";
+import { Hemiciclo } from "../componentes/Hemiciclo";
 import { Fuentes } from "../componentes/Fuentes";
 import { CAMARAS, type Camara } from "../camaras";
 import { formatearFecha, formatearNumero, normalizar } from "../formato";
@@ -96,6 +99,14 @@ export function Votacion({ camara, actaId }: Props) {
             <>
               <h3 className="ventana__subtitulo">Quiénes estaban y cómo votaron</h3>
               <FlujoVotacion conteo={enTotal} />
+              <h3 className="ventana__subtitulo">Banca por banca</h3>
+              <Hemiciclo
+                titulo={datos.votacion.titulo}
+                bloques={datos.bloques}
+                votos={datos.votos}
+                fuentes={[datos.votacion.fuente]}
+                columna={textos.columna}
+              />
             </>
           )}
 
@@ -110,6 +121,15 @@ export function Votacion({ camara, actaId }: Props) {
             </div>
           </div>
           <p className="nota">{AGRUPAR[agrupar].nota}</p>
+          <DescargarDatos
+            titulo={`${datos.votacion.titulo} ${AGRUPAR[agrupar].nombre.toLowerCase()}`}
+            detalle={`Acta ${datos.votacion.actaId} ${textos.deLaCamara}`}
+            datos={() => ({
+              columnas: [agrupar === "bloque" ? "Bloque" : "Provincia", ...ORDEN_VOTOS.map((voto) => NOMBRE_VOTO[voto])],
+              filas: grupos.map((grupo) => [grupo.nombre, ...ORDEN_VOTOS.map((voto) => grupo[voto])]),
+            })}
+            fuentes={[datos.votacion.fuente]}
+          />
           <LeyendaVotos />
           <ul className="bloques-votacion">
             {grupos.map((bloque) => (
@@ -131,6 +151,12 @@ export function Votacion({ camara, actaId }: Props) {
               </li>
             ))}
           </ul>
+          <ComoLeer>
+            <p>
+              Cada fila es un {agrupar === "bloque" ? "bloque" : "provincia"} y su largo, cuántas bancas tiene: la más larga es la más grande.
+              Los colores muestran cómo se repartieron sus votos. Una fila de un solo color votó toda igual; una con varios colores se partió.
+            </p>
+          </ComoLeer>
 
           <details className="desplegable">
             <summary>Cómo votó cada {textos.legislador} ({formatearNumero(datos.votos.length)})</summary>
@@ -139,6 +165,15 @@ export function Votacion({ camara, actaId }: Props) {
                 Buscar{" "}
                 <input type="search" value={busqueda} onChange={(evento) => setBusqueda(evento.target.value)} placeholder="nombre, bloque o provincia" />
               </label>
+              <DescargarDatos
+                titulo={`${datos.votacion.titulo} voto por voto`}
+                detalle={[`Acta ${datos.votacion.actaId} ${textos.deLaCamara}`, filtro && `"${busqueda.trim()}"`].filter(Boolean).join(" · ")}
+                datos={() => ({
+                  columnas: [textos.columna, "Bloque", "Provincia", "Voto"],
+                  filas: votos.map((voto) => [voto.nombre, voto.bloque, voto.distrito, NOMBRE_VOTO[voto.voto]]),
+                })}
+                fuentes={[datos.votacion.fuente]}
+              />
             </div>
             <div className="tabla-contenedor">
               <table className="tabla">

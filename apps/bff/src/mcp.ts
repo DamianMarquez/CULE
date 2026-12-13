@@ -110,7 +110,7 @@ function crearServidor(): McpServer {
     {
       title: "Cómo votó un legislador",
       description:
-        "Bloques por los que pasó y su voto en cada votación nominal (afirmativo, negativo, abstención, ausente), si coincidió con su bloque y el acta oficial. Filtrable por años y por palabras del título.",
+        "Bloques por los que pasó y su voto en cada votación nominal (afirmativo, negativo, abstención, ausente), si coincidió con su bloque, qué votó la mayoría de los bloques más grandes (posturas: partido = empató, ausente = nadie presente) y el acta oficial. Filtrable por años y por palabras del título.",
       inputSchema: z.object({ camara, legislador_id: z.number().int().positive().describe("id de buscar_legislador"), anios, texto }),
       annotations: SOLO_LECTURA,
     },
@@ -185,7 +185,8 @@ function crearServidor(): McpServer {
       registrarUso("bloques");
       return responder({
         ...(await bloquesDeAnios(deCamara, pedidos ?? [anioActualArgentina()])),
-        nota: "El bloque es el que figura en el acta al momento de votar. Cohesión = alineados / emitidos.",
+        nota:
+          "El bloque es el que figura en el acta al momento de votar. Cohesión de tres formas: alineados / emitidos (votos con la mayoría del bloque), unanimes / votacionesComparables (votaciones en que votó todo junto) y rice (índice de Rice: promedio de |afirmativos - negativos| / (afirmativos + negativos), de 0 a 1). Solo cuentan votaciones con 2 o más presentes del bloque.",
       });
     },
   );

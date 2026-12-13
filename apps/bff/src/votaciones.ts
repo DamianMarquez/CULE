@@ -340,8 +340,12 @@ const VOTOS_DEL_ACTA = `
    where vo.votacion_id = $1
    order by 3, l.nombre`;
 
-// Cohesión: de los votos emitidos por integrantes de un bloque (cuando tuvo 2 o más presentes), cuántos coincidieron con su postura.
-// Un bloque empatado no tiene postura: esa votación le baja la cohesión.
+// Cohesión, medida de tres formas (siempre con 2 o más presentes del bloque):
+// - alineados / emitidos: de los votos emitidos por sus integrantes, cuántos coincidieron con su postura. Un bloque empatado no
+//   tiene postura: esa votación le baja la cohesión.
+// - unanimes / votacionesComparables: en cuántas votaciones todos sus presentes votaron lo mismo.
+// - rice: índice de Rice, promedio de |afirmativos - negativos| / (afirmativos + negativos). 1 = todos igual, 0 = mitad y mitad.
+//   Es la medida clásica de la ciencia política; no cuenta las abstenciones.
 const BLOQUES = `
   with ${votosDeAnios()}, ${CONTEO_POR_BLOQUE},
   integrantes as (
@@ -355,7 +359,10 @@ const BLOQUES = `
            sum(c.votos)::int as votos,
            sum(c.ausencias)::int as ausencias,
            coalesce(sum(${PRESENTES}) filter (where ${PRESENTES} >= 2), 0)::int as emitidos,
-           coalesce(sum(greatest(c.afirmativos, c.negativos, c.abstenciones)) filter (where ${PRESENTES} >= 2 and ${POSTURA} is not null), 0)::int as alineados
+           coalesce(sum(greatest(c.afirmativos, c.negativos, c.abstenciones)) filter (where ${PRESENTES} >= 2 and ${POSTURA} is not null), 0)::int as alineados,
+           count(*) filter (where ${PRESENTES} >= 2)::int as "votacionesComparables",
+           count(*) filter (where ${PRESENTES} >= 2 and greatest(c.afirmativos, c.negativos, c.abstenciones) = ${PRESENTES})::int as unanimes,
+           round(avg(abs(c.afirmativos - c.negativos)::numeric / (c.afirmativos + c.negativos)) filter (where c.afirmativos + c.negativos >= 2), 3)::float as rice
       from conteo c
      group by c.bloque
   )
@@ -366,7 +373,10 @@ const BLOQUES = `
          b.votos,
          b.ausencias,
          b.emitidos,
-         b.alineados
+         b.alineados,
+         b."votacionesComparables",
+         b.unanimes,
+         b.rice
     from por_bloque b
     join integrantes i using (bloque)
    order by b.votos desc, b.bloque`;
@@ -431,8 +441,14 @@ const TRAMOS_DE_BLOQUE = `
    order by tramo`;
 
 // Su voto en cada votación de los años pedidos y si coincidió con la postura de su bloque (null si no aplica).
+// Además, qué votó la mayoría de cada uno de los bloques más grandes en esas votaciones (por cantidad de votos): "partido" si
+// empató, "ausente" si no hubo nadie presente; sin clave si ese bloque no estaba en esa votación.
+const BLOQUES_GRANDES = 4;
 const HISTORIAL = `
-  with ${votosDeAnios("and vo.votacion_id in (select votacion_id from voto where legislador_id = $3)")}, ${POSTURA_BLOQUE}
+  with ${votosDeAnios("and vo.votacion_id in (select votacion_id from voto where legislador_id = $3)")}, ${POSTURA_BLOQUE},
+  grandes as (
+    select bloque, count(*) as votos from votos group by bloque order by 2 desc, bloque limit ${BLOQUES_GRANDES}
+  )
   select v.acta_id as "actaId",
          v.fecha_hora as "fechaHora",
          v.titulo,
@@ -440,6 +456,11 @@ const HISTORIAL = `
          vo.voto,
          vo.bloque,
          case when ${COMPARABLE} then vo.voto = po.voto end as "conSuBloque",
+         (select array_agg(bloque order by votos desc, bloque) from grandes) as grandes,
+         (select jsonb_object_agg(p2.bloque, case when p2.presentes = 0 then 'ausente' when p2.voto is null then 'partido' else p2.voto::text end)
+            from postura p2
+            join grandes g using (bloque)
+           where p2.votacion_id = vo.votacion_id) as posturas,
          ${FUENTE_JSON} as fuente
     from votos vo
     join votacion v on v.id = vo.votacion_id
@@ -449,6 +470,7 @@ const HISTORIAL = `
    order by v.fecha_hora desc, v.numero desc`;
 
 export type Voto = "afirmativo" | "negativo" | "abstencion" | "ausente" | "presidente" | "sin_votar";
+type PosturaDeBloque = "afirmativo" | "negativo" | "abstencion" | "partido" | "ausente";
 
 interface VotoDelActa {
   id: number;
@@ -515,8 +537,8 @@ votacionesRouter.get("/bloques/integrantes", async (req, res) => {
   const filtro = leerCamaraYAnios(req, res);
   if (!filtro) return;
   const { camara, anios } = filtro;
-  const nombre = req.query.nombre;
-  if (typeof nombre !== "string" || nombre.length === 0 || nombre.length > 200) {
+  const nombre = leerBloque(req.query.nombre);
+  if (!nombre) {
     res.status(400).json({ error: "Falta el nombre del bloque: ?nombre=" });
     return;
   }
@@ -526,6 +548,108 @@ votacionesRouter.get("/bloques/integrantes", async (req, res) => {
     fuentesDeAnios(camara, anios),
   ]);
   res.json({ camara, anios, nombre, integrantes, fuentes });
+});
+
+// Coincidencia entre bloques: en cuántas votaciones la mayoría de cada par de bloques votó lo mismo. Solo cuentan las votaciones
+// en que los dos estuvieron y tuvieron postura (un bloque empatado o sin presentes no compara).
+const COINCIDENCIA = `
+  with ${votosDeAnios()}, ${POSTURA_BLOQUE}
+  select a.bloque as "bloqueA",
+         b.bloque as "bloqueB",
+         count(*)::int as votaciones,
+         count(*) filter (where a.voto = b.voto)::int as coinciden
+    from postura a
+    join postura b on b.votacion_id = a.votacion_id and b.bloque > a.bloque
+   where a.voto is not null
+     and b.voto is not null
+   group by 1, 2`;
+
+// Las votaciones de un par de bloques ($3, $4) con la postura de cada uno, para ver en cuáles coincidieron y en cuáles no.
+const VOTACIONES_DE_PAR = `
+  with ${votosDeAnios(`and ${BLOQUE} in ($3, $4)`)}, ${POSTURA_BLOQUE}
+  select v.acta_id as "actaId", v.fecha_hora as "fechaHora", v.titulo, v.resultado, a.voto as "votoA", b.voto as "votoB"
+    from postura a
+    join postura b on b.votacion_id = a.votacion_id and b.bloque = $4
+    join votacion v on v.id = a.votacion_id
+   where a.bloque = $3
+     and a.voto is not null
+     and b.voto is not null
+   order by (a.voto = b.voto), v.fecha_hora desc, v.numero desc`;
+
+// Votaciones en que un bloque ($3) no votó todo junto (con 2 o más presentes), de la más partida a la menos.
+const PARTIDAS = `
+  with ${votosDeAnios(`and ${BLOQUE} = $3`)}, ${CONTEO_POR_BLOQUE}
+  select v.acta_id as "actaId", v.fecha_hora as "fechaHora", v.titulo, v.resultado,
+         c.afirmativos, c.negativos, c.abstenciones, c.ausencias
+    from conteo c
+    join votacion v on v.id = c.votacion_id
+   where ${PRESENTES} >= 2
+     and greatest(c.afirmativos, c.negativos, c.abstenciones) < ${PRESENTES}
+   order by greatest(c.afirmativos, c.negativos, c.abstenciones)::numeric / ${PRESENTES}, v.fecha_hora desc
+   limit 200`;
+
+// Por provincia: cuántos legisladores votaron con cada bloque en los años pedidos (alguien que cambió de bloque cuenta en los dos).
+const PROVINCIAS = `
+  with ${votosDeAnios()}
+  select coalesce(distrito, 'Sin provincia informada') as provincia,
+         bloque,
+         count(distinct legislador_id)::int as legisladores,
+         count(*)::int as votos
+    from votos
+   group by 1, 2
+   order by 1, 4 desc`;
+
+const leerBloque = (valor: unknown) => (typeof valor === "string" && valor.length > 0 && valor.length <= 200 ? valor : null);
+
+votacionesRouter.get("/bloques/coincidencia", async (req, res) => {
+  const filtro = leerCamaraYAnios(req, res);
+  if (!filtro) return;
+  const { camara, anios } = filtro;
+  const [{ rows: pares }, fuentes] = await Promise.all([pool.query(COINCIDENCIA, [camara, anios]), fuentesDeAnios(camara, anios)]);
+  res.json({ camara, anios, pares, fuentes });
+});
+
+votacionesRouter.get("/bloques/coincidencia/votaciones", async (req, res) => {
+  const filtro = leerCamaraYAnios(req, res);
+  if (!filtro) return;
+  const { camara, anios } = filtro;
+  const [a, b] = [leerBloque(req.query.a), leerBloque(req.query.b)];
+  if (!a || !b || a === b) {
+    res.status(400).json({ error: "Faltan los dos bloques: ?a=&b=" });
+    return;
+  }
+  const { rows } = await pool.query(VOTACIONES_DE_PAR, [camara, anios, a, b]);
+  res.json({ camara, anios, a, b, votaciones: rows });
+});
+
+votacionesRouter.get("/bloques/partidas", async (req, res) => {
+  const filtro = leerCamaraYAnios(req, res);
+  if (!filtro) return;
+  const { camara, anios } = filtro;
+  const nombre = leerBloque(req.query.nombre);
+  if (!nombre) {
+    res.status(400).json({ error: "Falta el nombre del bloque: ?nombre=" });
+    return;
+  }
+  const { rows } = await pool.query(PARTIDAS, [camara, anios, nombre]);
+  res.json({ camara, anios, nombre, votaciones: rows });
+});
+
+votacionesRouter.get("/bloques/provincias", async (req, res) => {
+  const filtro = leerCamaraYAnios(req, res);
+  if (!filtro) return;
+  const { camara, anios } = filtro;
+  const [{ rows }, fuentes] = await Promise.all([
+    pool.query<{ provincia: string; bloque: string; legisladores: number; votos: number }>(PROVINCIAS, [camara, anios]),
+    fuentesDeAnios(camara, anios),
+  ]);
+  const provincias = new Map<string, { provincia: string; bloques: { nombre: string; legisladores: number }[] }>();
+  for (const { provincia, bloque, legisladores } of rows) {
+    const fila = provincias.get(provincia) ?? { provincia, bloques: [] };
+    fila.bloques.push({ nombre: bloque, legisladores });
+    provincias.set(provincia, fila);
+  }
+  res.json({ camara, anios, provincias: [...provincias.values()], fuentes });
 });
 
 votacionesRouter.get("/legisladores", async (req, res) => {
@@ -572,14 +696,17 @@ votacionesRouter.get("/legisladores/:id", async (req, res) => {
 
 // Su voto en cada votación de los años pedidos, si coincidió con su bloque y el link al acta. La usan /api y el MCP.
 export async function historialDeVotos(camara: Camara, anios: number[], id: number) {
-  const { rows: historial } = await pool.query<VotoBreve & Pick<Votacion, "resultado"> & { conSuBloque: boolean | null; fuente: Fuente }>(HISTORIAL, [
-    camara,
-    anios,
-    id,
-  ]);
+  const { rows: historial } = await pool.query<
+    VotoBreve & Pick<Votacion, "resultado"> & { conSuBloque: boolean | null; grandes: string[]; posturas: Record<string, PosturaDeBloque> | null; fuente: Fuente }
+  >(HISTORIAL, [camara, anios, id]);
   const fuentes = [...new Map(historial.map(({ fuente }) => [fuente.url, fuente])).values()];
   return {
-    historial: historial.map(({ fuente: _fuente, ...voto }) => ({ ...voto, urlActaOficial: URL_ACTA_OFICIAL[camara](voto.actaId) })),
+    bloquesGrandes: historial[0]?.grandes ?? [],
+    historial: historial.map(({ fuente: _fuente, grandes: _grandes, posturas, ...voto }) => ({
+      ...voto,
+      posturas: posturas ?? {},
+      urlActaOficial: URL_ACTA_OFICIAL[camara](voto.actaId),
+    })),
     fuentes,
   };
 }

@@ -25,7 +25,14 @@ export function formatearMontoCorto(monto: number): string {
 const proporcion = new Intl.NumberFormat("es-AR", { style: "percent", maximumSignificantDigits: 2 });
 export const formatearProporcion = (valor: number) => proporcion.format(valor);
 export const formatearPorcentaje = (parte: number, total: number) => porcentaje.format(total === 0 ? 0 : parte / total);
+// Índices de 0 a 1 (ej. el de Rice): siempre con dos decimales, "0,73".
+const indice = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const formatearIndice = (valor: number) => indice.format(valor);
 export const formatearFecha = (iso: string) => fecha.format(new Date(iso));
+
+// Para planillas: "2025-10-21 14:03" en hora argentina, que Excel y Sheets reconocen como fecha.
+const fechaPlanilla = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short", timeZone: ZONA_ARGENTINA });
+export const fechaParaPlanilla = (iso: string) => fechaPlanilla.format(new Date(iso));
 
 // Las fechas de la base que son días sin hora se leen al mediodía, para que la zona horaria no las corra.
 export const fechaDeDia = (dia: string) => formatearFecha(`${dia}T12:00:00`);
