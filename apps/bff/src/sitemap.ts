@@ -3,7 +3,7 @@
 import { Router } from "express";
 import { pool } from "./db.js";
 import { CAMARAS, type Camara } from "./votaciones.js";
-import { URL_PUBLICA, urlLegislador, urlLey, urlTablero, urlVotacion } from "./urls.js";
+import { URL_COSTO, URL_LEYES, URL_PUBLICA, urlLegislador, urlLey, urlTablero, urlVotacion, urlVotaciones } from "./urls.js";
 
 interface Entrada {
   camino: string;
@@ -44,7 +44,7 @@ const LEYES = `
 
 const ULTIMA_LEY = `select to_char(max(coalesce(fecha_boletin, fecha_sancion)), 'YYYY-MM-DD') as "ultimoCambio" from ley`;
 
-const FIJAS = ["/datos", "/acerca", "/proximamente", "/contacto", "/aviso-legal"];
+const FIJAS = [URL_COSTO, URL_LEYES, ...CAMARAS.map(urlVotaciones), "/datos", "/acerca", "/proximamente", "/contacto", "/aviso-legal"];
 
 async function aniosConVotaciones(camara: Camara) {
   const { rows } = await pool.query<{ anio: number; ultimoCambio: string }>(ANIOS_CON_VOTACIONES, [camara]);

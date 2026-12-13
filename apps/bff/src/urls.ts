@@ -16,3 +16,7 @@ export const urlTablero = (camara: Camara) => (camara === "diputados" ? "/" : "/
 export const urlVotacion = (camara: Camara, actaId: number) => `/votacion/${camara}/${actaId}`;
 export const urlLegislador = (camara: Camara, id: number, nombre: string) => `/legislador/${camara}/${id}-${slugDe(nombre)}`;
 export const urlLey = (numero: number) => `/ley/${numero}`;
+// Páginas por tema, pensadas para lo que la gente busca ("costo del Congreso", "leyes sancionadas", "cómo votaron los diputados").
+export const URL_COSTO = "/costo-del-congreso";
+export const URL_LEYES = "/leyes-sancionadas";
+export const urlVotaciones = (camara: Camara) => `/votaciones/${camara}`;

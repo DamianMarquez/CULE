@@ -486,9 +486,22 @@ votacionesRouter.get("/legisladores", async (req, res) => {
   if (!filtro) return;
   const { camara, anios } = filtro;
 
-  const { rows: legisladores } = await pool.query(LEGISLADORES, [camara, anios]);
-  res.json({ camara, anios, legisladores });
+  res.json({ camara, anios, legisladores: await legisladoresDeAnios(camara, anios) });
 });
+
+export interface LegisladorDeAnios {
+  id: number;
+  nombre: string;
+  ultimoBloque: string;
+  distrito: string | null;
+  votaciones: number;
+}
+
+// Quiénes votaron en los años pedidos, por nombre. La usan /api y las páginas (paginas.ts).
+export async function legisladoresDeAnios(camara: Camara, anios: number[]): Promise<LegisladorDeAnios[]> {
+  const { rows } = await pool.query<LegisladorDeAnios>(LEGISLADORES, [camara, anios]);
+  return rows;
+}
 
 // Ficha de un legislador: bloques por los que pasó (toda su carrera) y su historial de votos en los años pedidos.
 votacionesRouter.get("/legisladores/:id", async (req, res) => {

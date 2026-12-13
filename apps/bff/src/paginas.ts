@@ -6,12 +6,15 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Fuente } from "./comun.js";
 import { leerCatalogo, LICENCIA } from "./descargas.js";
-import { buscarLey, ultimasLeyes, type Ley } from "./leyes.js";
-import { URL_PUBLICA, urlLegislador, urlLey, urlTablero, urlVotacion } from "./urls.js";
+import { resumenGasto } from "./gasto.js";
+import { buscarLey, resumenLeyes, ultimasLeyes, type Ley } from "./leyes.js";
+import { URL_COSTO, URL_LEYES, URL_PUBLICA, urlLegislador, urlLey, urlTablero, urlVotacion, urlVotaciones } from "./urls.js";
 import {
   buscarActa,
   buscarLegislador,
   CAMARAS,
+  legisladoresDeAnios,
+  resumenVotaciones,
   tramosDeBloque,
   ultimasVotaciones,
   ultimosVotos,
@@ -32,6 +35,9 @@ const ZONA_ARGENTINA = "America/Argentina/Buenos_Aires";
 const numero = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const fecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "long", timeZone: ZONA_ARGENTINA });
 const formatearFecha = (iso: string | Date) => fecha.format(new Date(iso));
+// Plata en millones, como la publica el presupuesto: "$ 836.800 millones".
+const unDecimal = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
+const millones = (pesos: number) => `$ ${(pesos < 1e8 ? unDecimal : numero).format(pesos / 1e6)} millones`;
 // Días sin hora de la base: al mediodía, para que la zona horaria no los corra.
 const fechaDeDia = (dia: string) => formatearFecha(`${dia}T12:00:00-03:00`);
 
@@ -61,6 +67,19 @@ const ACLARACION = "El Congreso también hace control, debate y otras tareas: no
 const enlaceExterno = (url: string, texto: string) => `<a href="${e(url)}" rel="noreferrer">${e(texto)}</a>`;
 const fuenteHtml = (fuente: Fuente) =>
   `<p class="nota">Fuente: ${enlaceExterno(fuente.url, `${fuente.nombre} (${fuente.organismo})`)}${fuente.esOficial ? "" : " · No oficial"}</p>`;
+const fuentesHtml = (fuentes: Fuente[]) => [...new Map(fuentes.map((fuente) => [fuente.url, fuente])).values()].map(fuenteHtml).join("");
+
+// Páginas por tema: cada una enlaza a las otras, así los buscadores (y la gente) encuentran todo desde cualquiera.
+const TEMAS = [
+  { camino: URL_COSTO, texto: "Cuánto cuesta el Congreso" },
+  { camino: URL_LEYES, texto: "Leyes sancionadas" },
+  { camino: urlVotaciones("diputados"), texto: "Cómo votaron los diputados" },
+  { camino: urlVotaciones("senado"), texto: "Cómo votaron los senadores" },
+];
+const otrosTemas = (actual: string) =>
+  `<nav aria-label="Temas"><p>Ver también: ${TEMAS.filter((tema) => tema.camino !== actual)
+    .map((tema) => `<a href="${tema.camino}">${e(tema.texto)}</a>`)
+    .join(" · ")} · <a href="/datos">Datos abiertos</a></p></nav>`;
 
 
 // --- Datos estructurados (schema.org, JSON-LD): qué es cada página, para Google y otros buscadores ---
@@ -105,28 +124,27 @@ const conjunto = (nombre: string, descripcion: string, cobertura: string, fuente
   creator: DE_CULE,
   isAccessibleForFree: true,
 });
-const CONJUNTOS = [
-  conjunto(
-    "Votaciones nominales del Congreso de la Nación Argentina",
-    "Cada votación nominal de la Cámara de Diputados y del Senado: resultado, votos afirmativos, negativos, abstenciones y ausencias, y cómo votó cada bloque y cada legislador, con el acta oficial.",
-    "1993/..",
-    ["https://votaciones.hcdn.gob.ar", "https://www.senado.gob.ar/votaciones/actas"],
-  ),
-  conjunto(
-    "Leyes sancionadas por el Congreso de la Nación Argentina",
-    "Leyes sancionadas y publicadas en el Boletín Oficial, con fechas de sanción y publicación y cantidad de artículos del texto original.",
-    "2010/..",
-    ["https://www.argentina.gob.ar/normativa"],
-    ["leyes"],
-  ),
-  conjunto(
-    "Gasto del Congreso de la Nación Argentina",
-    "Crédito vigente y devengado del Poder Legislativo por año, por cámara, por inciso y por servicio, según la ejecución presupuestaria oficial.",
-    "2017/..",
-    ["https://www.presupuestoabierto.gob.ar/sici/"],
-    ["gasto"],
-  ),
-];
+const VOTACIONES = conjunto(
+  "Votaciones nominales del Congreso de la Nación Argentina",
+  "Cada votación nominal de la Cámara de Diputados y del Senado: resultado, votos afirmativos, negativos, abstenciones y ausencias, y cómo votó cada bloque y cada legislador, con el acta oficial.",
+  "1993/..",
+  ["https://votaciones.hcdn.gob.ar", "https://www.senado.gob.ar/votaciones/actas"],
+);
+const LEYES = conjunto(
+  "Leyes sancionadas por el Congreso de la Nación Argentina",
+  "Leyes sancionadas y publicadas en el Boletín Oficial, con fechas de sanción y publicación y cantidad de artículos del texto original.",
+  "2010/..",
+  ["https://www.argentina.gob.ar/normativa"],
+  ["leyes"],
+);
+const GASTO = conjunto(
+  "Gasto del Congreso de la Nación Argentina",
+  "Crédito vigente y devengado del Poder Legislativo por año, por cámara, por inciso y por servicio, según la ejecución presupuestaria oficial.",
+  "2017/..",
+  ["https://www.presupuestoabierto.gob.ar/sici/"],
+  ["gasto"],
+);
+const CONJUNTOS = [VOTACIONES, LEYES, GASTO];
 
 const migas = (pasos: { nombre: string; camino: string }[]): DatoEstructurado => ({
   "@type": "BreadcrumbList",
@@ -146,14 +164,16 @@ async function tablero(camara: Camara): Promise<Pagina> {
     camino: urlTablero(camara),
     titulo:
       camara === "diputados"
-        ? "CULE · Lo que votan. Lo que cuesta. Congreso de la Nación Argentina"
+        ? "Cuánto cuesta el Congreso y cómo votan diputados y senadores · CULE"
         : "Senado de la Nación: votaciones, bloques y senadores · CULE",
     descripcion:
-      "Cuánto cuesta el Congreso Nacional y qué produce: gasto, leyes sancionadas y votaciones nominales de Diputados y Senado, con la fuente oficial de cada dato.",
+      camara === "diputados"
+        ? "Gasto del Congreso de la Nación Argentina, costo por ley, leyes sancionadas y cómo votó cada diputado y senador. Datos oficiales, con la fuente de cada uno."
+        : "Cómo votó cada senador y cada bloque en las votaciones nominales del Senado de la Nación, con el gasto del Congreso y las leyes sancionadas. Con la fuente oficial de cada dato.",
     cuerpo: `
-      <h1>CULE: Control Unificado Legislativo y Económico</h1>
-      <p>Lo que votan. Lo que cuesta. Gasto del Congreso Nacional, leyes sancionadas y votaciones nominales de ${e(textos.laCamara)}, con la fuente oficial de cada dato.</p>
-      <p>Ver también <a href="${urlTablero(otra)}">${e(TEXTOS[otra].camara)}</a> · <a href="/acerca">Acerca de CULE</a></p>
+      <h1>Lo que votan. Lo que cuesta.</h1>
+      <p>CULE (Control Unificado Legislativo y Económico) es una plataforma ciudadana de transparencia legislativa: qué hacen los diputados y senadores, cómo votan las leyes y cuánto cuesta mantener el Congreso argentino. Este tablero muestra ${e(textos.laCamara)}; también podés ver <a href="${urlTablero(otra)}">${e(TEXTOS[otra].laCamara)}</a>.</p>
+      ${otrosTemas(urlTablero(camara))}
       <h2>Últimas votaciones en ${e(textos.laCamara)}</h2>
       <ul>${votaciones
         .map(
@@ -161,13 +181,151 @@ async function tablero(camara: Camara): Promise<Pagina> {
             `<li><a href="${urlVotacion(camara, votacion.actaId)}">${e(votacion.titulo)}</a>: ${e(formatearFecha(votacion.fechaHora))}, ${e(resultadoDe(votacion.resultado))} (${numero.format(votacion.afirmativos)} a favor, ${numero.format(votacion.negativos)} en contra)</li>`,
         )
         .join("")}</ul>
+      <p><a href="${urlVotaciones(camara)}">Todas las votaciones y ${e(textos.legisladores)}</a></p>
       <h2>Últimas leyes sancionadas</h2>
       <ul>${leyes.map((ley) => `<li><a href="${urlLey(ley.numero)}">Ley ${numero.format(ley.numero)}: ${e(ley.titulo)}</a>, sancionada el ${e(fechaDeDia(ley.fechaSancion))}</li>`).join("")}</ul>
+      <p><a href="${URL_LEYES}">Leyes sancionadas por año</a> · <a href="/acerca">Acerca de CULE</a></p>
       <p class="nota">${e(ACLARACION)}</p>`,
     datos:
       camara === "diputados"
         ? [{ "@type": "WebSite", "@id": `${URL_PUBLICA}/#sitio`, name: "CULE", url: `${URL_PUBLICA}/`, inLanguage: "es-AR", publisher: DE_CULE }, ORGANIZACION, ...CONJUNTOS]
         : [migas([{ nombre: "Inicio", camino: "/" }, { nombre: textos.camara, camino: urlTablero(camara) }])],
+  };
+}
+
+// Cuánto cuesta el Congreso: gasto por año y, junto, costo por ley, por artículo y por sesión (nunca uno solo, para no contar una historia engañosa).
+async function costo(): Promise<Pagina> {
+  const [gasto, leyes, votaciones] = await Promise.all([
+    resumenGasto(null),
+    resumenLeyes(null),
+    Promise.all(CAMARAS.map((camara) => resumenVotaciones(camara, null))),
+  ]);
+  const base = gasto.pesosConstantesDe?.anio;
+  const filas = gasto.anios
+    .map((anio) => {
+      const factor = anio.factorPesosConstantes;
+      const deLeyes = leyes.anios.find((fila) => fila.anio === anio.anio);
+      const sesiones = (camara: Camara) => votaciones.find((resumen) => resumen.camara === camara)?.anios.find((fila) => fila.anio === anio.anio)?.sesiones ?? 0;
+      const dividir = (monto: number, cantidad: number | undefined) => (factor !== null && cantidad ? millones((monto * factor) / cantidad) : "—");
+      return [
+          `${anio.anio}${anio.enCurso ? " (en curso)" : ""}`,
+          millones(anio.congreso.devengado),
+          factor !== null ? millones(anio.congreso.devengado * factor) : "—",
+          numero.format(deLeyes?.leyes ?? 0),
+          dividir(anio.congreso.devengado, deLeyes?.leyes),
+          dividir(anio.congreso.devengado, deLeyes?.articulos),
+          ...CAMARAS.map((camara) => dividir(anio.porCamara[camara], sesiones(camara))),
+      ];
+    })
+    .reverse();
+  const cerrado = gasto.anios.filter((anio) => !anio.enCurso).at(-1);
+  const leyesCerrado = cerrado && leyes.anios.find((fila) => fila.anio === cerrado.anio);
+  return {
+    estado: 200,
+    camino: URL_COSTO,
+    titulo: "¿Cuánto cuesta el Congreso argentino? Gasto por año y costo por ley · CULE",
+    descripcion: `Gasto del Congreso de la Nación Argentina por año desde ${gasto.anios[0]?.anio ?? 2017}, ajustado por inflación, y cuánto cuesta cada ley, cada artículo y cada sesión. Con la fuente oficial: Presupuesto Abierto.`,
+    cuerpo: `
+      <h1>¿Cuánto cuesta el Congreso argentino?</h1>
+      <p>Lo que gastan el Senado, la Cámara de Diputados y los organismos que trabajan para las dos cámaras, año por año, según la ejecución del presupuesto nacional.${
+        cerrado
+          ? ` En ${cerrado.anio} el Congreso gastó ${millones(cerrado.congreso.devengado)}${leyesCerrado ? ` y sancionó ${numero.format(leyesCerrado.leyes)} leyes` : ""}.`
+          : ""
+      }</p>
+      ${otrosTemas(URL_COSTO)}
+      <h2>Gasto del Congreso por año</h2>
+      <table>
+        <thead><tr><th>Año</th><th>Gasto (pesos de cada año)</th><th>Gasto en pesos de ${base ?? "hoy"}</th><th>Leyes sancionadas</th><th>Costo por ley</th><th>Costo por artículo</th><th>Costo por sesión de Diputados</th><th>Costo por sesión del Senado</th></tr></thead>
+        <tbody>${filas.map((celdas) => `<tr>${celdas.map((celda) => `<td>${e(celda)}</td>`).join("")}</tr>`).join("")}</tbody>
+      </table>
+      <h2>¿Cuánto cuesta una ley?</h2>
+      <p>El costo por ley es el gasto de todo el año dividido las leyes sancionadas ese año; el costo por artículo, dividido los artículos de esas leyes; el costo por sesión, el gasto de cada cámara dividido sus sesiones con votación nominal. Los montos de esas columnas están en pesos de ${base ?? "hoy"}, ajustados por inflación con el IPC del INDEC.</p>
+      <p>${e(ACLARACION)} Por eso no todo el gasto es para hacer leyes, y los tres costos se muestran juntos.</p>
+      <p>${e(gasto.aclaracion)}</p>
+      ${fuentesHtml([...gasto.fuentes, ...gasto.fuentesIndicadores.ipc, ...leyes.fuentes])}`,
+    datos: [GASTO, migas([{ nombre: "Inicio", camino: "/" }, { nombre: "Cuánto cuesta el Congreso", camino: URL_COSTO }])],
+  };
+}
+
+async function leyesSancionadas(): Promise<Pagina> {
+  const [resumen, ultimas] = await Promise.all([resumenLeyes(null), ultimasLeyes(50)]);
+  const desde = resumen.anios[0]?.anio;
+  return {
+    estado: 200,
+    camino: URL_LEYES,
+    titulo: "Leyes sancionadas por el Congreso argentino, año por año · CULE",
+    descripcion: `Cuántas leyes sancionó el Congreso de la Nación Argentina cada año${desde ? ` desde ${desde}` : ""}, cuántos artículos tienen y las últimas sancionadas, con el link al texto oficial de cada una.`,
+    cuerpo: `
+      <h1>Leyes sancionadas por el Congreso argentino</h1>
+      <p>Leyes sancionadas por el Congreso de la Nación y publicadas en el Boletín Oficial, por año de sanción, con la cantidad de artículos de cada una y el link a su texto oficial.</p>
+      ${otrosTemas(URL_LEYES)}
+      <h2>Leyes sancionadas por año</h2>
+      <table>
+        <thead><tr><th>Año</th><th>Leyes</th><th>Artículos</th><th>Artículos por ley</th></tr></thead>
+        <tbody>${[...resumen.anios]
+          .reverse()
+          .map(
+            (fila) =>
+              `<tr><td>${fila.anio}${fila.enCurso ? " (en curso)" : ""}</td><td>${numero.format(fila.leyes)}</td><td>${numero.format(fila.articulos)}</td><td>${fila.leyes > 0 ? numero.format(fila.articulos / fila.leyes) : "—"}</td></tr>`,
+          )
+          .join("")}</tbody>
+      </table>
+      <p>${e(resumen.aclaracion)}</p>
+      <h2>Últimas leyes sancionadas</h2>
+      <ul>${ultimas.map((ley) => `<li><a href="${urlLey(ley.numero)}">Ley ${numero.format(ley.numero)}: ${e(ley.titulo)}</a>, sancionada el ${e(fechaDeDia(ley.fechaSancion))}${ley.articulos === null ? "" : `, ${numero.format(ley.articulos)} artículos`}</li>`).join("")}</ul>
+      <p>¿Cuánto cuesta cada una? Ver <a href="${URL_COSTO}">el costo por ley</a>.</p>
+      ${fuentesHtml(resumen.fuentes)}`,
+    datos: [LEYES, migas([{ nombre: "Inicio", camino: "/" }, { nombre: "Leyes sancionadas", camino: URL_LEYES }])],
+  };
+}
+
+// Cómo votaron los diputados o los senadores: votaciones por año, las últimas y quiénes votaron en el último año, cada uno con su ficha.
+async function votacionesDeCamara(camara: Camara): Promise<Pagina> {
+  const textos = TEXTOS[camara];
+  const [resumen, ultimas] = await Promise.all([resumenVotaciones(camara, null), ultimasVotaciones(camara, 30)]);
+  const ultimoAnio = resumen.anios.at(-1)?.anio;
+  const legisladores = ultimoAnio ? await legisladoresDeAnios(camara, [ultimoAnio]) : [];
+  const desde = resumen.anios[0]?.anio;
+  const titulo = `Cómo votaron los ${textos.legisladores}`;
+  return {
+    estado: 200,
+    camino: urlVotaciones(camara),
+    titulo: `${titulo}: votaciones nominales ${camara === "diputados" ? "de la Cámara de Diputados" : "del Senado"} · CULE`,
+    descripcion: `Cada votación nominal de ${textos.laCamara}${desde ? ` desde ${desde}` : ""}: resultado, cómo votó cada bloque y cada ${textos.legislador}, con el acta oficial.`,
+    cuerpo: `
+      <h1>${e(titulo)}</h1>
+      <p>Votaciones nominales de ${e(textos.laCamara)}: las que registran cómo votó cada ${e(textos.legislador)}. En cada una, el resultado, cómo votó cada bloque y cada ${e(textos.legislador)}, y el link al acta oficial.</p>
+      ${otrosTemas(urlVotaciones(camara))}
+      <h2>Votaciones por año</h2>
+      <table>
+        <thead><tr><th>Año</th><th>Votaciones</th><th>Sesiones con votación</th><th>Aprobadas</th><th>Rechazadas</th></tr></thead>
+        <tbody>${[...resumen.anios]
+          .reverse()
+          .map(
+            (fila) =>
+              `<tr><td>${fila.anio}${fila.enCurso ? " (en curso)" : ""}</td><td>${numero.format(fila.votaciones)}</td><td>${numero.format(fila.sesiones)}</td><td>${numero.format(fila.afirmativas)}</td><td>${numero.format(fila.negativas)}</td></tr>`,
+          )
+          .join("")}</tbody>
+      </table>
+      <h2>Últimas votaciones</h2>
+      <ul>${ultimas
+        .map(
+          (votacion) =>
+            `<li><a href="${urlVotacion(camara, votacion.actaId)}">${e(votacion.titulo)}</a>: ${e(formatearFecha(votacion.fechaHora))}, ${e(resultadoDe(votacion.resultado))} (${numero.format(votacion.afirmativos)} a favor, ${numero.format(votacion.negativos)} en contra)</li>`,
+        )
+        .join("")}</ul>
+      ${
+        ultimoAnio
+          ? `<h2>${e(textos.legisladores[0].toUpperCase() + textos.legisladores.slice(1))} que votaron en ${ultimoAnio}</h2>
+      <p>Tocá un nombre para ver los bloques por los que pasó y cómo votó en cada votación.</p>
+      <ul>${legisladores
+        .map((persona) => `<li><a href="${urlLegislador(camara, persona.id, persona.nombre)}">${e(persona.nombre)}</a> (${e(persona.ultimoBloque)}${persona.distrito ? `, ${e(persona.distrito)}` : ""})</li>`)
+        .join("")}</ul>`
+          : ""
+      }
+      <p class="nota">${e(resumen.aclaracion)} El bloque es el que figura en el acta al momento de votar.</p>
+      ${fuentesHtml(resumen.anios.flatMap((fila) => fila.fuentes))}`,
+    datos: [VOTACIONES, migasDeCamara(camara, { nombre: titulo, camino: urlVotaciones(camara) })],
   };
 }
 
@@ -225,7 +383,7 @@ async function legislador(camara: Camara, valor: string): Promise<Pagina | null>
   return {
     estado: 200,
     camino,
-    titulo: `${persona.nombre} · ${textos.cargo} · CULE`,
+    titulo: `Cómo votó ${persona.nombre}, ${textos.cargo.toLowerCase()} · CULE`,
     descripcion: `Bloques por los que pasó y cómo votó en ${numero.format(total)} votaciones nominales de ${textos.laCamara}${periodo && ` ${periodo}`}, con el acta oficial de cada voto.`,
     cuerpo: `
       <h1>${e(persona.nombre)}</h1>
@@ -388,6 +546,9 @@ async function armarPagina(camino: string): Promise<Pagina> {
   else if (partes.length === 3 && primera === "legislador" && esCamara(segunda) && /^\d{1,9}(-[a-z0-9-]*)?$/.test(tercera)) pagina = await legislador(segunda, tercera);
   else if (partes.length === 2 && primera === "ley" && /^\d{1,6}$/.test(segunda)) pagina = await ley(Number(segunda));
   else if (partes.length === 1 && primera === "datos") pagina = await datos();
+  else if (camino === URL_COSTO) pagina = await costo();
+  else if (camino === URL_LEYES) pagina = await leyesSancionadas();
+  else if (partes.length === 2 && primera === "votaciones" && esCamara(segunda)) pagina = await votacionesDeCamara(segunda);
   else if (partes.length === 1 && Object.hasOwn(FIJAS, primera)) pagina = { estado: 200, camino: `/${primera}`, ...FIJAS[primera] };
   return pagina ?? NO_ENCONTRADA(camino);
 }

@@ -157,6 +157,7 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 .tabla__extra { display: block; color: var(--texto-secundario); }
 
 .pie { padding-block: 24px 48px; border-top: 1px solid var(--grilla); font-size: 0.8125rem; color: var(--texto-secundario); }
+.pie__temas { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 12px; font-size: 0.875rem; }
 
 /* Calendario de actividad: escala secuencial de un solo tono */
 .calendarios { display: flex; flex-direction: column; gap: 16px; max-height: 640px; overflow-y: auto; margin-top: 12px; }
@@ -321,6 +322,7 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 .pilar__falta { color: var(--texto-secundario); }
 .pilar__falta .etiqueta { margin-left: 0; text-decoration: none; }
 .pilar__ir { align-self: flex-start; margin-top: 4px; font: inherit; font-weight: 600; font-size: 0.875rem; padding: 0; border: 0; background: none; color: var(--acento); cursor: pointer; }
+a.pilar__ir { text-decoration: none; }
 .pilar__ir:hover { text-decoration: underline; }
 
 /* Principios (Acerca de) */
@@ -335,3 +337,5 @@ main, .barra, .pie { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
   .decadas__nombre { grid-row: span 2; align-self: start; }
   .decadas__anio { grid-column: var(--columna-celular); }
 }
+.presentacion--tema { padding-block: 32px 20px; }
+.presentacion--tema h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); }

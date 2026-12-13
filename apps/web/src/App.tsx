@@ -8,6 +8,7 @@ import { SelectorCamara } from "./componentes/SelectorCamara";
 import { avisoAniosSinVotaciones, avisoCoberturaVotaciones, CAMARAS, type Camara } from "./camaras";
 import { anioActualArgentina } from "./formato";
 import {
+  PAGINAS_DE_TEMA,
   cambiarAniosDelLink,
   cambiarCamaraDelLink,
   rutaDe,
@@ -15,7 +16,9 @@ import {
   useCamaraDelLink,
   usePantalla,
   useParametroDelLink,
+  useTemaDelLink,
   type Pantalla,
+  type Tema,
 } from "./navegacion";
 import { Acerca } from "./secciones/Acerca";
 import { Actividad } from "./secciones/Actividad";
@@ -26,6 +29,7 @@ import { Datos } from "./secciones/Datos";
 import { DetalleLeyes } from "./secciones/DetalleLeyes";
 import { DetalleVotaciones } from "./secciones/DetalleVotaciones";
 import { Gasto } from "./secciones/Gasto";
+import { IntroTema } from "./secciones/IntroTema";
 import { Legisladores } from "./secciones/Legisladores";
 import { Ley } from "./secciones/Ley";
 import { Leyes } from "./secciones/Leyes";
@@ -74,6 +78,14 @@ function VotacionesPendientes({ camara }: { camara: Camara }) {
   );
 }
 
+// Qué secciones del tablero muestra la página de cada tema. Sin tema, todas.
+type SeccionDelTablero = "portada" | "gasto" | "leyes" | "votaciones" | "detalleLeyes";
+const SECCIONES_DE_TEMA: Record<Tema, SeccionDelTablero[]> = {
+  costo: ["portada", "gasto", "leyes"],
+  leyes: ["leyes", "detalleLeyes"],
+  votaciones: ["votaciones"],
+};
+
 function Tablero() {
   // Los años viven en el link; sin años válidos, el año en curso.
   const delLink = useAniosDelLink().filter((anio) => anio <= ANIO_ACTUAL);
@@ -81,6 +93,8 @@ function Tablero() {
   const camara = useCamaraDelLink();
   const actaElegida = Number(useParametroDelLink("acta")) || null;
   const leyElegida = Number(useParametroDelLink("ley")) || null;
+  const tema = useTemaDelLink();
+  const muestra = (seccion: SeccionDelTablero) => tema === null || SECCIONES_DE_TEMA[tema].includes(seccion);
   const resumen = usePedido<ResumenVotaciones>(`/api/votaciones/resumen?camara=${camara}`);
   const datos = resumen.estado === "listo" ? resumen.datos : null;
   const pedidoGasto = usePedido<ResumenGasto>("/api/gasto/resumen");
@@ -102,7 +116,7 @@ function Tablero() {
 
   return (
     <>
-      <Presentacion />
+      {tema ? <IntroTema tema={tema} camara={camara} /> : <Presentacion />}
       <div className="filtro-anios">
         <SelectorCamara camara={camara} onCambio={cambiarCamaraDelLink} />
         <SelectorAnios disponibles={aniosDisponibles(seleccionados, datos, gasto, leyes)} seleccionados={seleccionados} anioActual={ANIO_ACTUAL} onCambio={cambiarAniosDelLink} />
@@ -111,20 +125,22 @@ function Tablero() {
       {[resumen, pedidoGasto, pedidoLeyes].some((pedido) => pedido.estado === "error") && (
         <p className="aviso aviso--error">No pudimos traer los datos. Probá de nuevo en un rato.</p>
       )}
-      <Portada
-        anios={seleccionados}
-        camara={camara}
-        filas={datos && !camaraConDatos ? null : filas}
-        gasto={gastoSeleccionado}
-        primerAnioGasto={primerAnioGasto}
-        leyes={leyes?.anios.filter((fila) => seleccionados.includes(fila.anio)) ?? []}
-        fuentesLeyes={leyes?.fuentes ?? []}
-        fuentesGasto={gasto?.fuentes ?? []}
-        fuentesIpc={gasto?.fuentesIndicadores.ipc ?? []}
-        pesosConstantesDe={gasto?.pesosConstantesDe ?? null}
-      />
-      {gasto && <Gasto resumen={gasto} anios={seleccionados} onElegirAnio={elegirAnio} />}
-      {leyes && (
+      {muestra("portada") && (
+        <Portada
+          anios={seleccionados}
+          camara={camara}
+          filas={datos && !camaraConDatos ? null : filas}
+          gasto={gastoSeleccionado}
+          primerAnioGasto={primerAnioGasto}
+          leyes={leyes?.anios.filter((fila) => seleccionados.includes(fila.anio)) ?? []}
+          fuentesLeyes={leyes?.fuentes ?? []}
+          fuentesGasto={gasto?.fuentes ?? []}
+          fuentesIpc={gasto?.fuentesIndicadores.ipc ?? []}
+          pesosConstantesDe={gasto?.pesosConstantesDe ?? null}
+        />
+      )}
+      {gasto && muestra("gasto") && <Gasto resumen={gasto} anios={seleccionados} onElegirAnio={elegirAnio} />}
+      {leyes && muestra("leyes") && (
         <Leyes
           leyes={leyes}
           gasto={gastoSeleccionado}
@@ -136,8 +152,8 @@ function Tablero() {
           onElegirAnio={elegirAnio}
         />
       )}
-      {datos && !camaraConDatos && <VotacionesPendientes camara={camara} />}
-      {camaraConDatos && (
+      {datos && !camaraConDatos && muestra("votaciones") && <VotacionesPendientes camara={camara} />}
+      {camaraConDatos && muestra("votaciones") && (
         <>
           <Votaciones
             filas={filas}
@@ -153,8 +169,8 @@ function Tablero() {
           <Presentismo camara={camara} anios={seleccionados} />
         </>
       )}
-      <DetalleLeyes anios={seleccionados} />
-      {camaraConDatos && <DetalleVotaciones camara={camara} anios={seleccionados} />}
+      {muestra("detalleLeyes") && <DetalleLeyes anios={seleccionados} />}
+      {camaraConDatos && muestra("votaciones") && <DetalleVotaciones camara={camara} anios={seleccionados} />}
       {actaElegida !== null && <Votacion key={`${camara}-${actaElegida}`} camara={camara} actaId={actaElegida} />}
       {leyElegida !== null && <Ley key={leyElegida} numero={leyElegida} />}
     </>
@@ -198,6 +214,13 @@ export function App() {
       </main>
 
       <footer className="pie">
+        <nav className="pie__temas" aria-label="Temas">
+          {PAGINAS_DE_TEMA.map((pagina) => (
+            <a key={pagina.ruta} href={pagina.ruta}>
+              {pagina.nombre}
+            </a>
+          ))}
+        </nav>
         CULE.AR es un proyecto independiente, sin vínculo con ningún partido político, que solo muestra información
         pública. Cada dato tiene el link a su fuente original, que es la que vale. <a href={rutaDe("aviso-legal")}>Aviso legal</a>.
       </footer>
