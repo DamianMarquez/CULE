@@ -8,6 +8,7 @@ import { Seccion } from "../componentes/Seccion";
 import { CAMARAS, type Camara } from "../camaras";
 import { describirAnios, fechaDeDia, fechaParaPlanilla, formatearFecha, formatearNumero, formatearPorcentaje, normalizar } from "../formato";
 import { EnlaceTablero } from "../componentes/EnlaceTablero";
+import { Misiones, ViajesNacionales } from "./ViajesDiputado";
 import { cambiarAniosDelLink, cambiarLink, idDelLegislador, irASeccion, legisladorEnLink, useParametroDelLink } from "../navegacion";
 
 interface Props {
@@ -141,7 +142,7 @@ function Ficha({ camara, anios, id }: Props & { id: number }) {
   if (pedido.estado === "cargando") return <p className="aviso">Cargando la ficha…</p>;
   if (pedido.estado === "error") return <p className="aviso aviso--error">No encontramos a ese {textos.legislador}.</p>;
 
-  const { legislador, bloques, bloquesGrandes, mandatos, historial, fuentes } = pedido.datos;
+  const { legislador, bloques, bloquesGrandes, mandatos, misiones, viajesNacionales, historial, fuentes } = pedido.datos;
   const ausencias = historial.filter((voto) => voto.voto === "ausente").length;
   const comparables = historial.filter((voto) => voto.conSuBloque !== null);
   const conSuBloque = comparables.filter((voto) => voto.conSuBloque).length;
@@ -178,6 +179,15 @@ function Ficha({ camara, anios, id }: Props & { id: number }) {
 
       <h4 className="panel__subtitulo">Mandatos</h4>
       <Mandatos camara={camara} nombre={legislador.nombre} mandatos={mandatos} fuentes={fuentes} />
+
+      {camara === "diputados" && (
+        <>
+          <h4 className="panel__subtitulo">Misiones oficiales al exterior</h4>
+          <Misiones nombre={legislador.nombre} misiones={misiones} fuentes={fuentes} />
+          <h4 className="panel__subtitulo">Viajes dentro del país</h4>
+          <ViajesNacionales nombre={legislador.nombre} viajesNacionales={viajesNacionales} fuentes={fuentes} />
+        </>
+      )}
 
       {historial.length === 0 ? (
         <p className="aviso">

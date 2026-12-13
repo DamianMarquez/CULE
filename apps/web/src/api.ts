@@ -165,6 +165,28 @@ export interface FichaLegislador {
     ausencias: number;
     urlOficial: string | null;
   }[];
+  // Viajes pagados por la cámara (solo Diputados los publica), con lugares y viáticos tal como los publica cada archivo.
+  misiones: {
+    inicio: string;
+    fin: string;
+    lugar: string | null;
+    motivo: string;
+    invita: string | null;
+    bloque: string | null;
+    viaticosOtorgados: string | null;
+    viaticosConsumidos: string | null;
+    archivo: string;
+  }[];
+  // Pasajes agrupados por mes (en 2018-2019, por semestre), tipo, origen y destino.
+  viajesNacionales: {
+    desde: string;
+    hasta: string;
+    tipo: "aereo" | "terrestre" | null;
+    origen: string | null;
+    destino: string | null;
+    tramos: number;
+    archivo: string;
+  }[];
   historial: {
     actaId: number;
     fechaHora: string;

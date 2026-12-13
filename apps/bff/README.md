@@ -43,7 +43,7 @@ Fuera de `/api`, cada ruta del sitio (`/`, `/senado`, `/votacion/diputados/4512`
 
 `/mcp` (`src/mcp.ts`) es un servidor [MCP](https://modelcontextprotocol.io) público, de solo lectura y sin estado, para que Claude, ChatGPT y otros asistentes consulten los datos con su fuente oficial. Usa el SDK oficial v2 (`createMcpHandler`, spec 2026-07-28, y atiende también clientes 2025) con respuestas JSON sin streaming.
 
-- Herramientas: `buscar_legislador`, `votos_de_legislador`, `buscar_votaciones`, `ver_votacion`, `bloques`, `leyes_sancionadas`, `ver_ley`, `gasto_congreso` y `resumen_anio`. Recurso `cule://metodologia` (el `llms.txt`).
+- Herramientas: `buscar_legislador`, `votos_de_legislador`, `buscar_votaciones`, `ver_votacion`, `bloques`, `leyes_sancionadas`, `ver_ley`, `gasto_congreso`, `resumen_anio` y `viajes_de_diputado`. Recurso `cule://metodologia` (el `llms.txt`).
 - Reutiliza las consultas de `/api`. Cada respuesta trae fuentes, link a cule.ar, la aclaración y la licencia; a lo sumo 200 filas.
 - Límites: 60 pedidos por minuto por IP, 3.000 por hora en total y 4 a la vez (si no, 429 o 503).
 - El log anota solo qué herramienta se usó (`[mcp] ver_ley`), sin IP ni parámetros.
