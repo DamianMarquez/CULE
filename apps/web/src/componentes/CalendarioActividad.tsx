@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { AccionesGrafico } from "./AccionesGrafico";
 import { formatearNumero } from "../formato";
 
 interface Props {
   anio: number;
+  // Para la imagen descargable, ej. "Votaciones por día en Diputados".
+  titulo: string;
   // Votaciones por día, con la fecha en formato "AAAA-MM-DD" (hora argentina).
   porDia: Map<string, number>;
 }
@@ -37,7 +40,8 @@ function diasDelAnio(anio: number) {
   });
 }
 
-export function CalendarioActividad({ anio, porDia }: Props) {
+export function CalendarioActividad({ anio, titulo, porDia }: Props) {
+  const lienzo = useRef<HTMLDivElement>(null);
   const [enfocado, setEnfocado] = useState<{ fecha: Date; votaciones: number } | null>(null);
   const dias = diasDelAnio(anio);
   const semanas = dias[dias.length - 1].semana + 1;
@@ -52,8 +56,14 @@ export function CalendarioActividad({ anio, porDia }: Props) {
             ? `${fechaLarga.format(enfocado.fecha)}: ${enfocado.votaciones === 0 ? "sin votaciones" : `${formatearNumero(enfocado.votaciones)} votaciones`}`
             : `${formatearNumero(total)} votaciones en ${formatearNumero(porDia.size)} días`}
         </span>
+        <AccionesGrafico
+          lienzo={lienzo}
+          titulo={`${titulo} en ${anio}`}
+          detalle={`${formatearNumero(total)} votaciones en ${formatearNumero(porDia.size)} días. Cuanto más intenso el color, más votaciones ese día`}
+          leyenda={NIVELES.map((nivel, i) => ({ nombre: nivel.nombre, clase: `calendario__dia--${i}` }))}
+        />
       </figcaption>
-      <div className="calendario__lienzo">
+      <div className="calendario__lienzo" ref={lienzo}>
         <svg
           viewBox={`0 0 ${MARGEN_IZQ + semanas * PASO} ${MARGEN_SUP + 7 * PASO}`}
           role="img"

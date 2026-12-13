@@ -8,7 +8,7 @@ import express, { Router, type RequestHandler } from "express";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import * as z from "zod";
-import { anioActualArgentina, crearLimite } from "./comun.js";
+import { anioActualArgentina, crearLimite, palabrasParaBuscar, SIN_TILDES } from "./comun.js";
 import { pool } from "./db.js";
 import { LICENCIA } from "./descargas.js";
 import { resumenGasto } from "./gasto.js";
@@ -18,11 +18,11 @@ import {
   bloquesDeAnios,
   buscarActa,
   buscarLegislador,
+  buscarLegisladores,
+  buscarVotaciones,
   historialDeVotos,
   resumenVotaciones,
   tramosDeBloque,
-  URL_ACTA_OFICIAL,
-  type Camara,
 } from "./votaciones.js";
 
 // Tope de filas por respuesta: alcanza para responder y no satura el contexto del asistente.
@@ -48,20 +48,6 @@ const anios = z
   .describe("Años calendario (hora argentina), por ejemplo [2024, 2025]. Sin años: todos los que haya");
 const texto = z.string().trim().min(2).max(200).optional().describe("Palabras a buscar, sin importar tildes ni mayúsculas");
 
-// "Pérez, Ana" -> ["%perez%", "%ana%"]: mismo criterio que nombre_clave (minúsculas, sin tildes ni comas).
-const palabrasParaBuscar = (valor: string | undefined) =>
-  valor
-    ? valor
-        .normalize("NFD")
-        .replace(/\p{Diacritic}/gu, "")
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter(Boolean)
-        .map((palabra) => `%${palabra}%`)
-    : null;
-const SIN_TILDES = (columna: string) => `translate(lower(${columna}), 'áéíóúüñ', 'aeiouun')`;
-const ANIO_ARGENTINA = `extract(year from v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::int`;
-
 // --- Salidas ---
 
 const responder = (datos: Record<string, unknown>) => ({
@@ -71,39 +57,6 @@ const fallar = (mensaje: string) => ({ isError: true, content: [{ type: "text" a
 const recortarFilas = <T>(filas: T[]) => ({ filas: filas.slice(0, MAXIMO_FILAS), recortado: filas.length > MAXIMO_FILAS });
 
 // --- Consultas propias del MCP (las de /api se reutilizan tal cual) ---
-
-const BUSCAR_LEGISLADOR = `
-  with candidatos as (
-    select id, camara, nombre
-      from legislador
-     where ($1::camara is null or camara = $1)
-       and nombre_clave like all ($2::text[])
-     order by nombre
-     limit 20
-  )
-  select c.id::int as id, c.camara, c.nombre,
-         count(*)::int as votaciones,
-         to_char(min(v.fecha_hora) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as "primeraVotacion",
-         to_char(max(v.fecha_hora) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as "ultimaVotacion",
-         (array_agg(coalesce(vo.bloque, 'Sin bloque informado') order by v.fecha_hora desc))[1] as "ultimoBloque"
-    from candidatos c
-    join voto vo on vo.legislador_id = c.id
-    join votacion v on v.id = vo.votacion_id
-   group by c.id, c.camara, c.nombre
-   order by c.nombre`;
-
-const BUSCAR_VOTACIONES = `
-  select v.acta_id as "actaId",
-         to_char(v.fecha_hora at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD HH24:MI') as fecha,
-         v.titulo, v.resultado, v.afirmativos, v.negativos, v.abstenciones, v.ausentes,
-         count(*) over ()::int as total
-    from votacion v
-   where v.camara = $1
-     and ($2::int[] is null or ${ANIO_ARGENTINA} = any ($2))
-     and ($3::text[] is null or ${SIN_TILDES("v.titulo")} like all ($3))
-     and ($4::resultado_votacion is null or v.resultado = $4)
-   order by v.fecha_hora desc, v.numero desc
-   limit ${MAXIMO_FILAS}`;
 
 const BUSCAR_LEYES = `
   select l.numero, to_char(l.fecha_sancion, 'YYYY-MM-DD') as "fechaSancion", l.titulo, l.resumen, l.articulos, l.url_texto as "urlTexto",
@@ -144,10 +97,10 @@ function crearServidor(): McpServer {
     },
     async ({ nombre, camara: deCamara }) => {
       registrarUso("buscar_legislador");
-      const { rows } = await pool.query<{ id: number; camara: Camara; nombre: string }>(BUSCAR_LEGISLADOR, [deCamara ?? null, palabrasParaBuscar(nombre)]);
+      const { legisladores, hayMas } = await buscarLegisladores(deCamara ?? null, nombre);
       return responder({
-        legisladores: rows.map((fila) => ({ ...fila, urlCule: `${URL_PUBLICA}${urlLegislador(fila.camara, fila.id, fila.nombre)}` })),
-        nota: rows.length === 20 ? "Hay más coincidencias: precisá el nombre." : undefined,
+        legisladores: legisladores.map((fila) => ({ ...fila, urlCule: `${URL_PUBLICA}${urlLegislador(fila.camara, fila.id, fila.nombre)}` })),
+        nota: hayMas ? "Hay más coincidencias: precisá el nombre." : undefined,
       });
     },
   );
@@ -195,14 +148,10 @@ function crearServidor(): McpServer {
     },
     async ({ camara: deCamara, anios: pedidos, texto: buscado, resultado }) => {
       registrarUso("buscar_votaciones");
-      const { rows } = await pool.query<{ actaId: number; total: number }>(BUSCAR_VOTACIONES, [deCamara, pedidos ?? null, palabrasParaBuscar(buscado), resultado ?? null]);
+      const { total, votaciones } = await buscarVotaciones({ camara: deCamara, anios: pedidos ?? null, texto: buscado, resultado: resultado ?? null, limite: MAXIMO_FILAS });
       return responder({
-        total: rows[0]?.total ?? 0,
-        votaciones: rows.map(({ total: _total, ...fila }) => ({
-          ...fila,
-          urlActaOficial: URL_ACTA_OFICIAL[deCamara](fila.actaId),
-          urlCule: `${URL_PUBLICA}${urlVotacion(deCamara, fila.actaId)}`,
-        })),
+        total,
+        votaciones: votaciones.map((fila) => ({ ...fila, urlCule: `${URL_PUBLICA}${urlVotacion(deCamara, fila.actaId)}` })),
         nota: `Solo votaciones nominales, de la más nueva a la más vieja (hasta ${MAXIMO_FILAS}).`,
       });
     },

@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { anioActualArgentina, FUENTE_JSON, leerAnios, leerId, type Fuente } from "./comun.js";
+import { anioActualArgentina, FUENTE_JSON, leerAnios, leerId, palabrasParaBuscar, SIN_TILDES, type Fuente } from "./comun.js";
 import { pool } from "./db.js";
 
 export const CAMARAS = ["diputados", "senado"] as const;
@@ -37,6 +37,10 @@ interface ResumenAnio {
   negativas: number;
   fuentes: Fuente[];
 }
+
+// Un voto sin bloque en el acta se agrupa aparte, con un nombre que deja claro que el dato falta.
+const SIN_BLOQUE = "Sin bloque informado";
+const BLOQUE = `coalesce(vo.bloque, '${SIN_BLOQUE}')`;
 
 // Año calendario en hora argentina: una votación del 31/12 a las 23 h no se corre al año siguiente.
 const ANIO_ARGENTINA = `extract(year from v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::int`;
@@ -95,11 +99,15 @@ const VOTACIONES_POR_DIA = `
 
 // "Ausente" es lo que registra el acta: no votó en esa votación nominal.
 // Por sesión: faltó a todas sus votaciones (ausente a la sesión) o solo a algunas (llegó tarde o se fue antes).
+// Con el último bloque y la provincia por la que figura, para filtrar el ranking.
 const PRESENTISMO = `
   with por_sesion as (
     select vo.legislador_id,
            count(*) as votaciones,
-           count(*) filter (where vo.voto = 'ausente') as ausencias
+           count(*) filter (where vo.voto = 'ausente') as ausencias,
+           max(v.fecha_hora) as ultima,
+           (array_agg(${BLOQUE} order by v.fecha_hora desc))[1] as bloque,
+           mode() within group (order by vo.distrito) as distrito
       from voto vo
       join votacion v on v.id = vo.votacion_id
      where v.camara = $1
@@ -108,6 +116,8 @@ const PRESENTISMO = `
   )
   select l.id::int as id,
          l.nombre,
+         (array_agg(p.bloque order by p.ultima desc))[1] as "ultimoBloque",
+         mode() within group (order by p.distrito) as distrito,
          sum(p.votaciones)::int as votaciones,
          sum(p.ausencias)::int as ausencias,
          count(*)::int as sesiones,
@@ -121,6 +131,8 @@ const PRESENTISMO = `
 interface PresentismoLegislador {
   id: number;
   nombre: string;
+  ultimoBloque: string;
+  distrito: string | null;
   votaciones: number;
   ausencias: number;
   sesiones: number;
@@ -186,6 +198,44 @@ export async function resumenVotaciones(camara: Camara, anios: number[] | null) 
   return { camara, aclaracion: ACLARACION, anios: resumen };
 }
 
+// Buscadores: por título en todos los años (o los pedidos), y legisladores por nombre en las dos cámaras.
+// Mínimo 2 letras, para no devolver media base por una letra suelta.
+const leerTexto = (valor: unknown) => (typeof valor === "string" && valor.trim().length >= 2 && valor.length <= 200 ? valor : null);
+const leerResultado = (valor: unknown) => (valor === "afirmativo" || valor === "negativo" ? valor : null);
+const LIMITE_BUSQUEDA = 200;
+
+votacionesRouter.get("/buscar", async (req, res) => {
+  const camara = req.query.camara === undefined ? null : leerCamara(req.query.camara);
+  const texto = leerTexto(req.query.texto);
+  const anios = leerAnios(req.query.anios);
+  const limite = Math.min(leerId(req.query.limite) ?? LIMITE_BUSQUEDA, LIMITE_BUSQUEDA);
+  if ((req.query.camara !== undefined && !camara) || !texto || anios === undefined || (req.query.resultado !== undefined && !leerResultado(req.query.resultado))) {
+    res.status(400).json({ error: "Parámetros inválidos. Uso: ?texto=presupuesto&camara=diputados|senado&resultado=afirmativo|negativo&anios=2024,2025" });
+    return;
+  }
+  res.json(await buscarVotaciones({ camara, anios, texto, resultado: leerResultado(req.query.resultado), limite }));
+});
+
+votacionesRouter.get("/legisladores/buscar", async (req, res) => {
+  const texto = leerTexto(req.query.texto);
+  if (!texto) {
+    res.status(400).json({ error: "Parámetros inválidos. Uso: ?texto=apellido" });
+    return;
+  }
+  res.json(await buscarLegisladores(null, texto));
+});
+
+// Las más recientes de la cámara, sin importar los años elegidos (portada del tablero).
+votacionesRouter.get("/ultimas", async (req, res) => {
+  const camara = leerCamara(req.query.camara);
+  const limite = leerId(req.query.limite);
+  if (!camara || limite === null || limite > 30) {
+    res.status(400).json({ error: "Parámetros inválidos. Uso: ?camara=diputados|senado&limite=6 (hasta 30)" });
+    return;
+  }
+  res.json({ camara, votaciones: await ultimasVotaciones(camara, limite) });
+});
+
 // Calendario de actividad: cuántas votaciones hubo cada día de los años pedidos.
 votacionesRouter.get("/actividad", async (req, res) => {
   const filtro = leerCamaraYAnios(req, res);
@@ -214,9 +264,6 @@ votacionesRouter.get("/presentismo", async (req, res) => {
 
 // --- Por votación, por bloque y por legislador ---
 
-// Un voto sin bloque en el acta se agrupa aparte, con un nombre que deja claro que el dato falta.
-const SIN_BLOQUE = "Sin bloque informado";
-const BLOQUE = `coalesce(vo.bloque, '${SIN_BLOQUE}')`;
 const EMITIDO = `vo.voto in ('afirmativo', 'negativo', 'abstencion')`;
 
 // Votos de la cámara ($1) en los años pedidos ($2), con el bloque al votar. `extra` acota más (siempre texto fijo, nunca datos del pedido).
@@ -557,14 +604,106 @@ export async function tramosDeBloque(camara: Camara, id: number): Promise<TramoD
   return rows;
 }
 
-const ULTIMAS_VOTACIONES = `
-  select v.acta_id as "actaId", v.fecha_hora as "fechaHora", v.titulo, v.resultado, v.afirmativos, v.negativos
+const BUSCAR_VOTACIONES = `
+  select v.camara,
+         v.acta_id as "actaId",
+         v.fecha_hora as "fechaHora",
+         v.titulo,
+         v.resultado,
+         v.tipo_mayoria as "tipoMayoria",
+         v.afirmativos,
+         v.negativos,
+         v.abstenciones,
+         v.ausentes,
+         s.periodo,
+         s.reunion,
+         ${FUENTE_JSON} as fuente,
+         count(*) over ()::int as total
     from votacion v
+    join sesion s on s.id = v.sesion_id
+    join fuente f on f.id = v.fuente_id
+   where ($1::camara is null or v.camara = $1)
+     and ($2::int[] is null or ${ANIO_ARGENTINA} = any ($2))
+     and ($3::text[] is null or ${SIN_TILDES("v.titulo")} like all ($3))
+     and ($4::resultado_votacion is null or v.resultado = $4)
+   order by v.fecha_hora desc, v.numero desc
+   limit $5`;
+
+interface Busqueda {
+  camara: Camara | null;
+  anios: number[] | null;
+  texto: string | undefined;
+  resultado: Votacion["resultado"];
+  limite: number;
+}
+
+// Votaciones por palabras del título, de la más nueva a la más vieja. total = todas las que coinciden, aunque se devuelvan menos.
+// La usan /api (buscador del sitio) y el MCP.
+export async function buscarVotaciones({ camara, anios, texto, resultado, limite }: Busqueda) {
+  const { rows } = await pool.query<Omit<Votacion, "urlActaOficial"> & { camara: Camara; total: number }>(BUSCAR_VOTACIONES, [
+    camara,
+    anios,
+    palabrasParaBuscar(texto),
+    resultado,
+    limite,
+  ]);
+  return {
+    total: rows[0]?.total ?? 0,
+    votaciones: rows.map(({ total: _total, ...fila }) => ({ ...fila, urlActaOficial: URL_ACTA_OFICIAL[fila.camara](fila.actaId) })),
+  };
+}
+
+const MAXIMO_LEGISLADORES = 20;
+
+// Por nombre, en una cámara o en las dos: primero quienes votaron más recientemente.
+const BUSCAR_LEGISLADORES = `
+  with candidatos as (
+    select id, camara, nombre
+      from legislador
+     where ($1::camara is null or camara = $1)
+       and nombre_clave like all ($2::text[])
+     order by nombre
+     limit ${MAXIMO_LEGISLADORES + 1}
+  )
+  select c.id::int as id, c.camara, c.nombre,
+         count(*)::int as votaciones,
+         to_char(min(v.fecha_hora) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as "primeraVotacion",
+         to_char(max(v.fecha_hora) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as "ultimaVotacion",
+         (array_agg(${BLOQUE} order by v.fecha_hora desc))[1] as "ultimoBloque",
+         mode() within group (order by vo.distrito) as distrito
+    from candidatos c
+    join voto vo on vo.legislador_id = c.id
+    join votacion v on v.id = vo.votacion_id
+   group by c.id, c.camara, c.nombre
+   order by max(v.fecha_hora) desc, c.nombre`;
+
+export interface LegisladorEncontrado {
+  id: number;
+  camara: Camara;
+  nombre: string;
+  votaciones: number;
+  primeraVotacion: string;
+  ultimaVotacion: string;
+  ultimoBloque: string;
+  distrito: string | null;
+}
+
+// La usan /api (buscador del sitio) y el MCP. hayMas: más coincidencias que las devueltas, hay que precisar el nombre.
+export async function buscarLegisladores(camara: Camara | null, texto: string) {
+  const { rows } = await pool.query<LegisladorEncontrado>(BUSCAR_LEGISLADORES, [camara, palabrasParaBuscar(texto)]);
+  return { legisladores: rows.slice(0, MAXIMO_LEGISLADORES), hayMas: rows.length > MAXIMO_LEGISLADORES };
+}
+
+const ULTIMAS_VOTACIONES = `
+  select v.acta_id as "actaId", v.fecha_hora as "fechaHora", v.titulo, v.resultado, v.afirmativos, v.negativos, v.abstenciones, v.ausentes,
+         ${FUENTE_JSON} as fuente
+    from votacion v
+    join fuente f on f.id = v.fuente_id
    where v.camara = $1
    order by v.fecha_hora desc, v.numero desc
    limit $2`;
 
-export type VotacionBreve = Pick<Votacion, "actaId" | "fechaHora" | "titulo" | "resultado" | "afirmativos" | "negativos">;
+export type VotacionBreve = Pick<Votacion, "actaId" | "fechaHora" | "titulo" | "resultado" | "afirmativos" | "negativos" | "abstenciones" | "ausentes" | "fuente">;
 
 export async function ultimasVotaciones(camara: Camara, limite: number): Promise<VotacionBreve[]> {
   const { rows } = await pool.query<VotacionBreve>(ULTIMAS_VOTACIONES, [camara, limite]);

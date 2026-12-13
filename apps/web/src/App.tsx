@@ -1,10 +1,12 @@
 import { useEffect } from "react";
 import { usePedido, type ResumenGasto, type ResumenLeyes, type ResumenVotaciones } from "./api";
+import { Buscador } from "./componentes/Buscador";
 import { OpcionesMontos } from "./componentes/OpcionesMontos";
 import { DatosPendientes } from "./componentes/DatosPendientes";
 import { Seccion } from "./componentes/Seccion";
 import { SelectorAnios } from "./componentes/SelectorAnios";
 import { SelectorCamara } from "./componentes/SelectorCamara";
+import { SelectorTema } from "./componentes/SelectorTema";
 import { avisoAniosSinVotaciones, avisoCoberturaVotaciones, CAMARAS, type Camara } from "./camaras";
 import { anioActualArgentina } from "./formato";
 import {
@@ -37,6 +39,7 @@ import { Portada } from "./secciones/Portada";
 import { Presentacion } from "./secciones/Presentacion";
 import { Presentismo } from "./secciones/Presentismo";
 import { Proximamente } from "./secciones/Proximamente";
+import { UltimasVotaciones } from "./secciones/UltimasVotaciones";
 import { Votacion } from "./secciones/Votacion";
 import { Votaciones } from "./secciones/Votaciones";
 
@@ -139,6 +142,7 @@ function Tablero() {
           pesosConstantesDe={gasto?.pesosConstantesDe ?? null}
         />
       )}
+      {camaraConDatos && muestra("votaciones") && <UltimasVotaciones camara={camara} />}
       {gasto && muestra("gasto") && <Gasto resumen={gasto} anios={seleccionados} onElegirAnio={elegirAnio} />}
       {leyes && muestra("leyes") && (
         <Leyes
@@ -187,12 +191,14 @@ export function App() {
     <>
       <header className="barra">
         <a className="marca" href={rutaDe("tablero")}>Cule.ar</a>
+        <Buscador />
         <nav className="menu" aria-label="Secciones del sitio">
           {MENU.map((item) => (
             <a key={item.pantalla} href={rutaDe(item.pantalla)} aria-current={item.pantalla === pantalla ? "page" : undefined}>
               {item.nombre}
             </a>
           ))}
+          <SelectorTema />
         </nav>
       </header>
 

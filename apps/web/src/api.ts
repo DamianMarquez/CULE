@@ -45,6 +45,31 @@ export interface VotacionesDelAnio {
   votaciones: Votacion[];
 }
 
+// Buscador por título (/api/votaciones/buscar): total = todas las que coinciden, aunque vengan menos.
+export interface VotacionesEncontradas {
+  total: number;
+  votaciones: (Votacion & { camara: "diputados" | "senado" })[];
+}
+
+export interface LegisladoresEncontrados {
+  legisladores: {
+    id: number;
+    camara: "diputados" | "senado";
+    nombre: string;
+    votaciones: number;
+    // Días (AAAA-MM-DD) de su primera y su última votación nominal.
+    primeraVotacion: string;
+    ultimaVotacion: string;
+    ultimoBloque: string;
+    distrito: string | null;
+  }[];
+  hayMas: boolean;
+}
+
+export interface UltimasVotaciones {
+  votaciones: Pick<Votacion, "actaId" | "fechaHora" | "titulo" | "resultado" | "afirmativos" | "negativos" | "abstenciones" | "ausentes" | "fuente">[];
+}
+
 export type Voto = "afirmativo" | "negativo" | "abstencion" | "ausente" | "presidente" | "sin_votar";
 
 // Una votación con el detalle por bloque y por legislador (vista por votación).
@@ -114,6 +139,8 @@ export interface PresentismoLegisladores {
   legisladores: {
     id: number;
     nombre: string;
+    ultimoBloque: string;
+    distrito: string | null;
     votaciones: number;
     ausencias: number;
     // Sesiones con votación nominal en las que figuraba; ausente = faltó a todas sus votaciones; parcial = solo a algunas.
@@ -193,10 +220,17 @@ export interface CatalogoDeDatos {
 export type Pedido<T> = { estado: "cargando" } | { estado: "error" } | { estado: "listo"; datos: T };
 
 // Pide una ruta del BFF y vuelve a pedir cuando cambia. Descarta respuestas viejas si la ruta cambió en el medio.
-export function usePedido<T>(ruta: string): Pedido<T> {
-  const [pedido, setPedido] = useState<Pedido<T>>({ estado: "cargando" });
+// Sin ruta (null) no pide nada y queda "inactivo": por ejemplo, un buscador con menos de 2 letras.
+export function usePedido<T>(ruta: string): Pedido<T>;
+export function usePedido<T>(ruta: string | null): Pedido<T> | { estado: "inactivo" };
+export function usePedido<T>(ruta: string | null): Pedido<T> | { estado: "inactivo" } {
+  const [pedido, setPedido] = useState<Pedido<T> | { estado: "inactivo" }>({ estado: ruta === null ? "inactivo" : "cargando" });
 
   useEffect(() => {
+    if (ruta === null) {
+      setPedido({ estado: "inactivo" });
+      return;
+    }
     const control = new AbortController();
     setPedido({ estado: "cargando" });
     fetch(ruta, { signal: control.signal })

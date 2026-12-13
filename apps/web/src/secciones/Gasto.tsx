@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { GastoAnio, ResumenGasto } from "../api";
+import { AccionesGrafico } from "../componentes/AccionesGrafico";
 import { TOOLTIP } from "../componentes/estiloGraficos";
 import { GraficoPorAnio } from "../componentes/GraficoPorAnio";
 import { useMontos } from "../componentes/montos";
@@ -37,6 +38,7 @@ function DesgloseAnio({ fila, vista }: { fila: GastoAnio; vista: Vista }) {
   const externos = fila.porServicio.filter((servicio) => servicio.grupo === "organismo_externo");
   const total = ver(fila.congreso.devengado);
   const moneda = vista.moneda ?? undefined;
+  const lienzo = useRef<HTMLDivElement>(null);
 
   return (
     <>
@@ -59,7 +61,14 @@ function DesgloseAnio({ fila, vista }: { fila: GastoAnio; vista: Vista }) {
         <figure className="grafico">
           <figcaption className="grafico__encabezado">
             <h3>En qué se va la plata</h3>
+            <AccionesGrafico
+              lienzo={lienzo}
+              titulo={`En qué se va la plata del Congreso (${fila.anio})`}
+              detalle={fila.enCurso ? "Año en curso: lo gastado hasta hoy" : "Gasto devengado en el año, por inciso"}
+              leyenda={incisos.map((inciso, i) => ({ nombre: `${inciso.nombre}: ${formatearPorcentaje(inciso.devengado, fila.congreso.devengado)}`, color: COLORES[i] }))}
+            />
           </figcaption>
+          <div ref={lienzo}>
           <ResponsiveContainer width="100%" height={240}>
             <PieChart>
               <Pie data={incisos} dataKey="devengado" nameKey="nombre" innerRadius="55%" outerRadius="90%" stroke="var(--superficie)" strokeWidth={2}>
@@ -70,6 +79,7 @@ function DesgloseAnio({ fila, vista }: { fila: GastoAnio; vista: Vista }) {
               <Tooltip {...TOOLTIP} formatter={(valor) => vista.formato(ver(Number(valor)))} />
             </PieChart>
           </ResponsiveContainer>
+          </div>
         </figure>
         <ul className="leyenda leyenda--columna">
           {incisos.map((inciso, i) => (
@@ -166,6 +176,7 @@ export function Gasto({ resumen, anios, onElegirAnio }: Props) {
           ]}
           formato={vista.formato}
           formatoEje={vista.formatoEje}
+          detalle={`En ${vista.nombre.toLowerCase()}`}
           onElegirAnio={onElegirAnio}
         />
       ) : (

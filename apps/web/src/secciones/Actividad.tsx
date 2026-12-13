@@ -36,7 +36,7 @@ export function Actividad({ camara, anios }: Props) {
           </ul>
           <div className="calendarios">
             {[...anios].reverse().map((anio) => (
-              <CalendarioActividad key={anio} anio={anio} porDia={porAnio.get(anio)!} />
+              <CalendarioActividad key={anio} anio={anio} titulo={`Votaciones por día ${CAMARAS[camara].enLaCamara}`} porDia={porAnio.get(anio)!} />
             ))}
           </div>
         </>
