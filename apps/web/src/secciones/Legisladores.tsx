@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { usePedido, type FichaLegislador, type ListaLegisladores } from "../api";
+import { usePedido, type FichaLegislador, type ListaLegisladores, type PosturaDeBloque, type Voto } from "../api";
 import { NOMBRE_VOTO } from "../componentes/BarraVotos";
+import { DescargarDatos } from "../componentes/DescargarDatos";
 import { Fuentes } from "../componentes/Fuentes";
 import { NumeroGrande } from "../componentes/NumeroGrande";
 import { Seccion } from "../componentes/Seccion";
 import { CAMARAS, type Camara } from "../camaras";
-import { describirAnios, formatearFecha, formatearNumero, normalizar } from "../formato";
+import { describirAnios, fechaParaPlanilla, formatearFecha, formatearNumero, normalizar } from "../formato";
 import { EnlaceTablero } from "../componentes/EnlaceTablero";
 import { cambiarAniosDelLink, cambiarLink, idDelLegislador, irASeccion, legisladorEnLink, useParametroDelLink } from "../navegacion";
 
@@ -27,9 +28,30 @@ function aniosDeTrayectoria(tramos: FichaLegislador["bloques"]): number[] {
 
 const CON_SU_BLOQUE = (valor: boolean | null) => (valor === null ? "—" : valor ? "Sí" : "No");
 
+const NOMBRE_POSTURA: Record<PosturaDeBloque, string> = {
+  afirmativo: "Afirmativo",
+  negativo: "Negativo",
+  abstencion: "Abstención",
+  partido: "Partido",
+  ausente: "Ausente",
+};
+
+// Filtros del historial. "Distinto a su bloque": votos emitidos que no coincidieron con la mayoría de su bloque.
+const FILTROS_VOTO = {
+  todos: { nombre: "Todos", cumple: () => true },
+  afirmativo: { nombre: "Afirmativo", cumple: (voto: Voto) => voto === "afirmativo" },
+  negativo: { nombre: "Negativo", cumple: (voto: Voto) => voto === "negativo" },
+  abstencion: { nombre: "Abstención", cumple: (voto: Voto) => voto === "abstencion" },
+  ausente: { nombre: "Ausente", cumple: (voto: Voto) => voto === "ausente" },
+  distinto: { nombre: "Distinto a su bloque", cumple: (_voto: Voto, conSuBloque: boolean | null) => conSuBloque === false },
+};
+type FiltroVoto = keyof typeof FILTROS_VOTO;
+
 function Ficha({ camara, anios, id }: Props & { id: number }) {
   const textos = CAMARAS[camara];
   const [mostrados, setMostrados] = useState(DE_A);
+  const [filtroVoto, setFiltroVoto] = useState<FiltroVoto>("todos");
+  const [busqueda, setBusqueda] = useState("");
   const pedido = usePedido<FichaLegislador>(`/api/votaciones/legisladores/${id}?camara=${camara}&anios=${anios.join(",")}`);
 
   // Se abre desde otras secciones o entrando directo a /legislador/...: la ficha queda a la vista.
@@ -38,10 +60,19 @@ function Ficha({ camara, anios, id }: Props & { id: number }) {
   if (pedido.estado === "cargando") return <p className="aviso">Cargando la ficha…</p>;
   if (pedido.estado === "error") return <p className="aviso aviso--error">No encontramos a ese {textos.legislador}.</p>;
 
-  const { legislador, bloques, historial, fuentes } = pedido.datos;
+  const { legislador, bloques, bloquesGrandes, historial, fuentes } = pedido.datos;
   const ausencias = historial.filter((voto) => voto.voto === "ausente").length;
   const comparables = historial.filter((voto) => voto.conSuBloque !== null);
   const conSuBloque = comparables.filter((voto) => voto.conSuBloque).length;
+  const filtro = normalizar(busqueda.trim());
+  const filtrados = historial.filter(
+    (voto) => FILTROS_VOTO[filtroVoto].cumple(voto.voto, voto.conSuBloque) && (!filtro || normalizar(voto.titulo).includes(filtro)),
+  );
+  // Al cambiar un filtro se vuelve a mostrar desde el principio.
+  const filtrar = (cambiar: () => void) => {
+    cambiar();
+    setMostrados(DE_A);
+  };
 
   return (
     <div className="panel">
@@ -96,10 +127,51 @@ function Ficha({ camara, anios, id }: Props & { id: number }) {
           </div>
 
           <h4 className="panel__subtitulo">Historial de votos</h4>
+          <div className="filtros">
+            <label>
+              Su voto{" "}
+              <select value={filtroVoto} onChange={(evento) => filtrar(() => setFiltroVoto(evento.target.value as FiltroVoto))}>
+                {Object.entries(FILTROS_VOTO).map(([id, opcion]) => (
+                  <option key={id} value={id}>{opcion.nombre}</option>
+                ))}
+              </select>
+            </label>
+            <label className="filtros__busqueda">
+              Buscar en el título{" "}
+              <input type="search" value={busqueda} onChange={(evento) => filtrar(() => setBusqueda(evento.target.value))} placeholder="ej. presupuesto" />
+            </label>
+          </div>
           <p className="nota">
-            {formatearNumero(Math.min(mostrados, historial.length))} de {formatearNumero(historial.length)} votaciones, de la más nueva a la más
-            vieja. "—" en "con su bloque": no votó, o su bloque estaba partido o era de una persona.
+            {formatearNumero(Math.min(mostrados, filtrados.length))} de {formatearNumero(filtrados.length)} votaciones
+            {filtrados.length < historial.length && ` (de ${formatearNumero(historial.length)} en total)`}, de la más nueva a la más vieja.
+            "—" en "con su bloque": no votó, o su bloque estaba partido o era de una persona.
+            {bloquesGrandes.length > 0 &&
+              ` A la derecha, qué votó la mayoría de los ${bloquesGrandes.length} bloques con más votos en estas votaciones: "Partido" si empató, vacío si ese bloque no existía.`}
           </p>
+          <DescargarDatos
+            titulo={`Votos de ${legislador.nombre}`}
+            detalle={[describirAnios(anios), filtroVoto !== "todos" && FILTROS_VOTO[filtroVoto].nombre, filtro && `"${busqueda.trim()}"`]
+              .filter(Boolean)
+              .join(" · ")}
+            datos={() => ({
+              columnas: ["Acta", "Fecha y hora", "Título", "Resultado", "Su voto", "Bloque", "Con su bloque", ...bloquesGrandes, "Acta oficial"],
+              filas: filtrados.map((voto) => [
+                voto.actaId,
+                fechaParaPlanilla(voto.fechaHora),
+                voto.titulo,
+                voto.resultado,
+                NOMBRE_VOTO[voto.voto],
+                voto.bloque,
+                CON_SU_BLOQUE(voto.conSuBloque),
+                ...bloquesGrandes.map((bloque) => {
+                  const postura = voto.posturas[bloque];
+                  return postura ? NOMBRE_POSTURA[postura] : null;
+                }),
+                voto.urlActaOficial,
+              ]),
+            })}
+            fuentes={fuentes}
+          />
           <div className="tabla-contenedor">
             <table className="tabla">
               <thead>
@@ -109,17 +181,32 @@ function Ficha({ camara, anios, id }: Props & { id: number }) {
                   <th>Su voto</th>
                   <th>Bloque</th>
                   <th>Con su bloque</th>
+                  {bloquesGrandes.map((bloque) => (
+                    <th key={bloque} className="tabla__postura">{bloque}</th>
+                  ))}
                   <th>Votación</th>
                 </tr>
               </thead>
               <tbody>
-                {historial.slice(0, mostrados).map((voto) => (
+                {filtrados.slice(0, mostrados).map((voto) => (
                   <tr key={voto.actaId}>
                     <td className="tabla__fecha">{formatearFecha(voto.fechaHora)}</td>
                     <td>{voto.titulo}</td>
-                    <td><span className={`leyenda__marca voto--${voto.voto}`} /> {NOMBRE_VOTO[voto.voto]}</td>
+                    <td className="tabla__postura"><span className={`leyenda__marca voto--${voto.voto}`} /> {NOMBRE_VOTO[voto.voto]}</td>
                     <td>{voto.bloque}</td>
                     <td>{CON_SU_BLOQUE(voto.conSuBloque)}</td>
+                    {bloquesGrandes.map((bloque) => {
+                      const postura = voto.posturas[bloque];
+                      return (
+                        <td key={bloque} className="tabla__postura">
+                          {postura && (
+                            <>
+                              <span className={`leyenda__marca voto--${postura === "partido" ? "sin_votar" : postura}`} /> {NOMBRE_POSTURA[postura]}
+                            </>
+                          )}
+                        </td>
+                      );
+                    })}
                     <td className="tabla__acta">
                       <EnlaceTablero cambios={{ acta: String(voto.actaId) }}>Por bloque</EnlaceTablero>
                       {" · "}
@@ -130,7 +217,7 @@ function Ficha({ camara, anios, id }: Props & { id: number }) {
               </tbody>
             </table>
           </div>
-          {mostrados < historial.length && (
+          {mostrados < filtrados.length && (
             <button type="button" className="atajo" onClick={() => setMostrados(mostrados + DE_A)}>Mostrar {DE_A} más</button>
           )}
         </>

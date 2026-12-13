@@ -1,7 +1,9 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatearNumero } from "../formato";
 import { AccionesGrafico } from "./AccionesGrafico";
+import { ComoLeer } from "./ComoLeer";
+import { DescargarDatos } from "./DescargarDatos";
 import { EJE_X, EJE_Y, TOOLTIP } from "./estiloGraficos";
 
 export interface Serie<T> {
@@ -21,6 +23,8 @@ interface Props<T extends { anio: number; enCurso: boolean }> {
   formatoEje?: (valor: number) => string;
   // Para la imagen descargable: lo que hace falta saber y el título no dice (ej. la unidad).
   detalle?: string;
+  // Texto de "¿Cómo leer el gráfico?".
+  comoLeer: ReactNode;
 }
 
 const marcarEnCurso = (fila: { anio: number; enCurso: boolean }) => `${fila.anio}${fila.enCurso ? "*" : ""}`;
@@ -34,11 +38,16 @@ export function GraficoPorAnio<T extends { anio: number; enCurso: boolean }>({
   formato = formatearNumero,
   formatoEje = formato,
   detalle,
+  comoLeer,
 }: Props<T>) {
   const [verTabla, setVerTabla] = useState(false);
   const lienzo = useRef<HTMLDivElement>(null);
   const datos = filas.map((fila) => ({ ...fila, etiqueta: marcarEnCurso(fila) }));
   const hayEnCurso = filas.some((fila) => fila.enCurso);
+  const planilla = () => ({
+    columnas: ["Año", ...series.map((serie) => serie.nombre), "Año en curso"],
+    filas: filas.map((fila) => [fila.anio, ...series.map((serie) => Number(fila[serie.clave])), fila.enCurso ? "Sí" : "No"]),
+  });
 
   return (
     <figure className="grafico">
@@ -53,6 +62,7 @@ export function GraficoPorAnio<T extends { anio: number; enCurso: boolean }>({
               leyenda={series.length > 1 ? series.map(({ nombre, color }) => ({ nombre, color })) : []}
             />
           )}
+          <DescargarDatos titulo={titulo} detalle={detalle} datos={planilla} />
           <button type="button" className="atajo" onClick={() => setVerTabla(!verTabla)}>
             {verTabla ? "Ver gráfico" : "Ver tabla"}
           </button>
@@ -112,6 +122,7 @@ export function GraficoPorAnio<T extends { anio: number; enCurso: boolean }>({
       )}
       {onElegirAnio && !verTabla && <p className="nota">Tocá una barra para ver el desglose de ese año.</p>}
       {hayEnCurso && <p className="nota">* Año en curso: todavía no cerró, los números van a crecer.</p>}
+      <ComoLeer>{comoLeer}</ComoLeer>
     </figure>
   );
 }

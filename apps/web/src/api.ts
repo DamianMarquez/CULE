@@ -71,6 +71,7 @@ export interface UltimasVotaciones {
 }
 
 export type Voto = "afirmativo" | "negativo" | "abstencion" | "ausente" | "presidente" | "sin_votar";
+type VotoEmitido = Extract<Voto, "afirmativo" | "negativo" | "abstencion">;
 
 // Una votación con el detalle por bloque y por legislador (vista por votación).
 export interface Acta {
@@ -91,7 +92,37 @@ export interface BloquesDeAnios {
     // Votos emitidos cuando el bloque tuvo 2 o más presentes, y cuántos coincidieron con la mayoría del bloque.
     emitidos: number;
     alineados: number;
+    // Votaciones con 2 o más presentes del bloque, en cuántas votó todo junto e índice de Rice promedio (0 a 1, null sin datos).
+    votacionesComparables: number;
+    unanimes: number;
+    rice: number | null;
   }[];
+  fuentes: Fuente[];
+}
+
+// Postura de un bloque en una votación: lo que votó su mayoría, "partido" si empató y "ausente" si no hubo nadie presente.
+export type PosturaDeBloque = VotoEmitido | "partido" | "ausente";
+
+// Pares de bloques y en cuántas votaciones (en que los dos tuvieron postura) votaron lo mismo.
+export interface CoincidenciaBloques {
+  pares: { bloqueA: string; bloqueB: string; votaciones: number; coinciden: number }[];
+  fuentes: Fuente[];
+}
+
+export interface VotacionesDePar {
+  // Solo votaciones en que los dos tuvieron postura: lo que votó la mayoría de cada uno.
+  votaciones: (Pick<Votacion, "actaId" | "fechaHora" | "titulo" | "resultado"> & { votoA: VotoEmitido; votoB: VotoEmitido })[];
+}
+
+// Votaciones en que un bloque no votó todo junto, con el reparto de sus votos.
+export interface VotacionesPartidas {
+  votaciones: (Pick<Votacion, "actaId" | "fechaHora" | "titulo" | "resultado" | "afirmativos" | "negativos" | "abstenciones"> & {
+    ausencias: number;
+  })[];
+}
+
+export interface BloquesPorProvincia {
+  provincias: { provincia: string; bloques: { nombre: string; legisladores: number }[] }[];
   fuentes: Fuente[];
 }
 
@@ -117,6 +148,8 @@ export interface ListaLegisladores {
 export interface FichaLegislador {
   legislador: { id: number; nombre: string };
   bloques: { nombre: string; distrito: string | null; desde: string; hasta: string; votaciones: number }[];
+  // Los bloques con más votos en esas votaciones, de mayor a menor: sus posturas van en cada fila del historial.
+  bloquesGrandes: string[];
   historial: {
     actaId: number;
     fechaHora: string;
@@ -125,6 +158,7 @@ export interface FichaLegislador {
     voto: Voto;
     bloque: string;
     conSuBloque: boolean | null;
+    posturas: Partial<Record<string, PosturaDeBloque>>;
     urlActaOficial: string;
   }[];
   fuentes: Fuente[];

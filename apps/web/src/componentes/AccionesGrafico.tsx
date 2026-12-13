@@ -1,5 +1,8 @@
 import { useState, type RefObject } from "react";
+import type { Fuente } from "../api";
+import { DescargarDatos } from "./DescargarDatos";
 import { armarImagen, nombreDeArchivo, type ItemLeyenda } from "./imagenGrafico";
+import { bajarArchivo, type Planilla } from "./planilla";
 import { useSeccion } from "./Seccion";
 
 interface Props {
@@ -9,13 +12,17 @@ interface Props {
   // Lo que hace falta para entender la imagen fuera del sitio (unidad, cámara, años) y no dice el título.
   detalle?: string;
   leyenda?: ItemLeyenda[];
+  // Los números del gráfico, para bajarlos en CSV o Excel.
+  datos?: () => Planilla;
+  // Solo si el gráfico está fuera de una sección o tiene fuentes propias.
+  fuentes?: Fuente[];
 }
 
 type Estado = "listo" | "armando" | "copiado" | "error";
 
 // "Descargar imagen" y "Compartir" para cada gráfico. La imagen lleva el título, la fuente de los datos y cule.ar.
-// Compartir usa el menú del teléfono si lo hay (con la imagen); si no, copia el link de la vista actual.
-export function AccionesGrafico({ lienzo, titulo, detalle, leyenda = [] }: Props) {
+// Compartir usa el menú del teléfono si lo hay (con la imagen); si no, copia el link de la vista actual. Con datos, suma CSV y Excel.
+export function AccionesGrafico({ lienzo, titulo, detalle, leyenda = [], datos, fuentes }: Props) {
   const seccion = useSeccion();
   const [estado, setEstado] = useState<Estado>("listo");
 
@@ -25,7 +32,7 @@ export function AccionesGrafico({ lienzo, titulo, detalle, leyenda = [] }: Props
     const svg = [...(lienzo.current?.querySelectorAll("svg") ?? [])].sort((a, b) => area(b) - area(a))[0];
     if (!svg) throw new Error("El gráfico no está a la vista");
     const subtitulo = [seccion.titulo !== titulo && seccion.titulo, detalle].filter(Boolean).join(" · ");
-    return armarImagen({ svg, titulo, detalle: subtitulo, leyenda, fuentes: seccion.fuentes });
+    return armarImagen({ svg, titulo, detalle: subtitulo, leyenda, fuentes: fuentes ?? seccion.fuentes });
   };
 
   const conAviso = (accion: () => Promise<Estado | void>) => async () => {
@@ -42,14 +49,7 @@ export function AccionesGrafico({ lienzo, titulo, detalle, leyenda = [] }: Props
     }
   };
 
-  const descargar = conAviso(async () => {
-    const url = URL.createObjectURL(await imagen());
-    const enlace = document.createElement("a");
-    enlace.href = url;
-    enlace.download = nombreDeArchivo(titulo);
-    enlace.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
+  const descargar = conAviso(async () => bajarArchivo(await imagen(), nombreDeArchivo(titulo)));
 
   const compartir = conAviso(async () => {
     const url = window.location.href;
@@ -72,6 +72,7 @@ export function AccionesGrafico({ lienzo, titulo, detalle, leyenda = [] }: Props
       <button type="button" className="atajo" onClick={compartir} disabled={estado === "armando"}>
         {estado === "copiado" ? "Link copiado ✓" : "Compartir"}
       </button>
+      {datos && <DescargarDatos titulo={titulo} detalle={detalle} datos={datos} fuentes={fuentes} />}
       {estado === "error" && (
         <span className="nota" role="status">
           No se pudo. Probá de nuevo.

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { usePedido, type Votacion } from "../api";
+import { DescargarDatos } from "../componentes/DescargarDatos";
 import { Seccion } from "../componentes/Seccion";
 import { useDemorado } from "../componentes/useDemorado";
 import { CAMARAS, type Camara } from "../camaras";
-import { formatearFecha, formatearNumero, normalizar } from "../formato";
+import { fechaParaPlanilla, formatearFecha, formatearNumero, normalizar } from "../formato";
 import { EnlaceTablero } from "../componentes/EnlaceTablero";
 
 interface Props {
@@ -89,6 +90,27 @@ export function DetalleVotaciones({ camara, anios }: Props) {
               ? `${formatearNumero(total)} votaciones de todos los años coinciden${total > visibles.length ? `: mostramos las ${formatearNumero(visibles.length)} más nuevas` : ""}`
               : `${formatearNumero(visibles.length)} de ${formatearNumero(votaciones.length)} votaciones de ${anio}`}
           </p>
+          <DescargarDatos
+            titulo={`Votaciones ${CAMARAS[camara].deLaCamara}`}
+            detalle={[deQue, resultado !== "todos" && `resultado ${resultado}`, filtro && `"${busqueda.trim()}"`].filter(Boolean).join(" · ")}
+            datos={() => ({
+              columnas: ["Acta", "Fecha y hora", "Título", "Resultado", "Mayoría", "Afirmativos", "Negativos", "Abstenciones", "Ausentes", "Período", "Reunión", "Acta oficial"],
+              filas: visibles.map((votacion) => [
+                votacion.actaId,
+                fechaParaPlanilla(votacion.fechaHora),
+                votacion.titulo,
+                votacion.resultado,
+                votacion.tipoMayoria,
+                votacion.afirmativos,
+                votacion.negativos,
+                votacion.abstenciones,
+                votacion.ausentes,
+                votacion.periodo,
+                votacion.reunion,
+                votacion.urlActaOficial,
+              ]),
+            })}
+          />
           <div className="tabla-contenedor">
             <table className="tabla">
               <thead>

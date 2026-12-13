@@ -137,12 +137,24 @@ export function Leyes(props: Props) {
             filas={filas}
             series={[{ clave: "leyes", nombre: "Leyes", color: "var(--serie-1)" }]}
             onElegirAnio={onElegirAnio}
+            comoLeer={
+              <p>
+                Cada barra es un año y su altura es la cantidad de leyes que sancionó el Congreso (las aprobaron las dos cámaras). No mide
+                la importancia de cada ley: una que cambia un nombre y una reforma grande cuentan igual.
+              </p>
+            }
           />
           <GraficoPorAnio
             titulo="Artículos sancionados por año"
             filas={filas}
             series={[{ clave: "articulos", nombre: "Artículos", color: "var(--serie-3)" }]}
             onElegirAnio={onElegirAnio}
+            comoLeer={
+              <p>
+                Cada barra es un año: la suma de los artículos de las leyes sancionadas, sin el último artículo de forma ("Comuníquese al
+                Poder Ejecutivo") ni los anexos. Sirve para ver el volumen de texto aprobado, no su importancia.
+              </p>
+            }
           />
           {costos.map((costo) => (
             <GraficoPorAnio
@@ -153,6 +165,13 @@ export function Leyes(props: Props) {
               formato={formatoDe("$")}
               formatoEje={formatearMontoCorto}
               onElegirAnio={onElegirAnio}
+              comoLeer={
+                <p>
+                  Cada barra es un año: {costo.detalle.toLowerCase()}, en pesos ajustados por inflación para poder comparar años. El
+                  Congreso también controla, debate y trabaja en comisiones, así que no es lo que "cuesta" una ley: es una forma de poner
+                  gasto y resultados en la misma escala. Por eso se muestran los tres juntos.
+                </p>
+              }
             />
           ))}
         </div>

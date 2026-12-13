@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { GastoAnio, ResumenGasto } from "../api";
 import { AccionesGrafico } from "../componentes/AccionesGrafico";
+import { ComoLeer } from "../componentes/ComoLeer";
 import { TOOLTIP } from "../componentes/estiloGraficos";
 import { GraficoPorAnio } from "../componentes/GraficoPorAnio";
 import { useMontos } from "../componentes/montos";
@@ -66,6 +67,10 @@ function DesgloseAnio({ fila, vista }: { fila: GastoAnio; vista: Vista }) {
               titulo={`En qué se va la plata del Congreso (${fila.anio})`}
               detalle={fila.enCurso ? "Año en curso: lo gastado hasta hoy" : "Gasto devengado en el año, por inciso"}
               leyenda={incisos.map((inciso, i) => ({ nombre: `${inciso.nombre}: ${formatearPorcentaje(inciso.devengado, fila.congreso.devengado)}`, color: COLORES[i] }))}
+              datos={() => ({
+                columnas: ["Inciso", `Devengado (${vista.nombre.toLowerCase()})`, "Parte del gasto del Congreso"],
+                filas: fila.porInciso.map((inciso) => [inciso.nombre, ver(inciso.devengado), inciso.devengado / fila.congreso.devengado]),
+              })}
             />
           </figcaption>
           <div ref={lienzo}>
@@ -80,6 +85,13 @@ function DesgloseAnio({ fila, vista }: { fila: GastoAnio; vista: Vista }) {
             </PieChart>
           </ResponsiveContainer>
           </div>
+          <ComoLeer>
+            <p>
+              El anillo completo es todo lo que gastó el Congreso en {fila.anio} y cada porción es un inciso, la forma en que el presupuesto
+              agrupa el gasto: personal (sueldos y dietas), bienes de consumo, servicios, obras y equipos, transferencias. Muestra en qué se
+              gasta, no si se gasta bien o mal.
+            </p>
+          </ComoLeer>
         </figure>
         <ul className="leyenda leyenda--columna">
           {incisos.map((inciso, i) => (
@@ -178,6 +190,13 @@ export function Gasto({ resumen, anios, onElegirAnio }: Props) {
           formatoEje={vista.formatoEje}
           detalle={`En ${vista.nombre.toLowerCase()}`}
           onElegirAnio={onElegirAnio}
+          comoLeer={
+            <p>
+              Cada barra es un año, apilada en lo que se gastó (devengado) en Diputados, en el Senado y en los servicios que comparten las
+              dos cámaras, como la Biblioteca y la Imprenta del Congreso. "Ver en" cambia la unidad: en pesos de hoy o en dólares los años
+              se pueden comparar; en pesos de cada año, no, porque la inflación los agranda.
+            </p>
+          }
         />
       ) : (
         conDato.map((fila) => <DesgloseAnio key={fila.anio} fila={fila} vista={vista} />)
