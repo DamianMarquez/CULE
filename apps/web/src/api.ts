@@ -150,6 +150,21 @@ export interface FichaLegislador {
   bloques: { nombre: string; distrito: string | null; desde: string; hasta: string; votaciones: number }[];
   // Los bloques con más votos en esas votaciones, de mayor a menor: sus posturas van en cada fila del historial.
   bloquesGrandes: string[];
+  // Según la nómina oficial (Diputados desde 2007), con votaciones y ausencias desde que asumió hasta que dejó la banca.
+  mandatos: {
+    idOficial: string;
+    distrito: string | null;
+    inicio: string;
+    fin: string;
+    asumio: string | null;
+    cese: string | null;
+    partido: string | null;
+    bloques: { nombre: string; desde: string; hasta: string }[];
+    observaciones: string | null;
+    votaciones: number;
+    ausencias: number;
+    urlOficial: string | null;
+  }[];
   historial: {
     actaId: number;
     fechaHora: string;

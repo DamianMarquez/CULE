@@ -75,8 +75,13 @@ const PILARES: Pilar[] = [
     ),
     destino: { seccion: "legisladores" },
     irA: "Buscar un legislador",
-    hay: ["Ficha de cada diputado y senador, con su historial de votaciones", "Bloques por los que pasó cada uno", "Cohesión y presentismo de cada bloque"],
-    falta: ["Datos de sus mandatos"],
+    hay: [
+      "Ficha de cada diputado y senador, con su historial de votaciones",
+      "Sus mandatos y el presentismo de cada uno",
+      "Bloques por los que pasó cada uno",
+      "Cohesión y presentismo de cada bloque",
+    ],
+    falta: [],
   },
 ];
 

@@ -510,7 +510,7 @@ const FIJAS: Record<string, Omit<Extract<Pagina, { estado: 200 | 404 }>, "estado
   },
   proximamente: {
     titulo: "Próximamente · CULE",
-    descripcion: "Medidas que se suman al tablero cuando haya datos de la fuente oficial: recorrido de proyectos, estado de las leyes, sueldos y mandatos.",
+    descripcion: "Medidas que se suman al tablero cuando haya datos de la fuente oficial: recorrido de proyectos, estado de las leyes y sueldos.",
     cuerpo: `<h1>Próximamente</h1><p>Estas medidas se suman al tablero cuando tengamos los datos de la fuente oficial. No publicamos números estimados.</p>`,
   },
   contacto: {

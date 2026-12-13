@@ -22,11 +22,6 @@ const MEDIDAS = [
     queMuestra: "Cuánto cobra cada diputado y senador (dieta, gastos de representación y desarraigo), y ese costo cruzado con su presentismo.",
     fuenteEsperada: "Datos abiertos de Diputados (dietas y escala salarial) y sitio del Senado (dietas).",
   },
-  {
-    titulo: "Datos de los mandatos",
-    queMuestra: "Cuándo empieza y termina el mandato de cada legislador, por qué distrito y en qué elección fue elegido.",
-    fuenteEsperada: "Nóminas oficiales de Diputados y del Senado.",
-  },
 ];
 
 export function Proximamente() {
