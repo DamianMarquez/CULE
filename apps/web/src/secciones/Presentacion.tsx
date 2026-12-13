@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
-import { irASeccion, rutaDe } from "../navegacion";
+import { irASeccion, rutaDe, rutaDeTema } from "../navegacion";
 
 interface Pilar {
   numero: string;
   pregunta: string;
   icono: ReactNode;
-  seccion: string;
+  // A dónde lleva: la página del tema o, si no tiene, la sección del tablero.
+  destino: { ruta: string } | { seccion: string };
   irA: string;
   // Lo que ya muestra el tablero y lo que todavía espera sus datos (va a "Próximamente").
   hay: string[];
@@ -24,7 +25,7 @@ const PILARES: Pilar[] = [
     numero: "01",
     pregunta: "¿Qué votan?",
     icono: icono(<path d="M4 11h16v9H4zM8 11V4h8v7M10.5 7.5h3M4 14h16" />),
-    seccion: "votaciones",
+    destino: { ruta: rutaDeTema("votaciones", "diputados") },
     irA: "Ver votaciones",
     hay: [
       "Votaciones nominales de Diputados (desde 1993) y del Senado (desde 2005)",
@@ -38,7 +39,7 @@ const PILARES: Pilar[] = [
     numero: "02",
     pregunta: "¿Qué leyes aprueban?",
     icono: icono(<path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7" />),
-    seccion: "leyes",
+    destino: { ruta: rutaDeTema("leyes", "diputados") },
     irA: "Ver leyes",
     hay: ["Leyes sancionadas por año", "Cantidad de artículos de cada ley, con el link a su texto oficial"],
     falta: ["Recorrido de cada proyecto", "Estado de cada ley: promulgada o vetada", "Artículos que modifican otras leyes"],
@@ -52,7 +53,7 @@ const PILARES: Pilar[] = [
         <path d="M12 6v12M15 9.3c-.6-.8-1.6-1.3-3-1.3-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.4-.5-3-1.3" />
       </>,
     ),
-    seccion: "gasto",
+    destino: { ruta: rutaDeTema("costo", "diputados") },
     irA: "Ver gasto",
     hay: [
       "Gasto del Congreso por año, desde 2017",
@@ -72,12 +73,27 @@ const PILARES: Pilar[] = [
         <path d="M16.5 14.1c2.6.4 4.5 2.8 4.5 5.9" />
       </>,
     ),
-    seccion: "legisladores",
+    destino: { seccion: "legisladores" },
     irA: "Buscar un legislador",
     hay: ["Ficha de cada diputado y senador, con su historial de votaciones", "Bloques por los que pasó cada uno", "Cohesión y presentismo de cada bloque"],
     falta: ["Datos de sus mandatos"],
   },
 ];
+
+function IrA({ destino, texto }: { destino: Pilar["destino"]; texto: string }) {
+  if ("ruta" in destino) {
+    return (
+      <a className="pilar__ir" href={destino.ruta}>
+        {texto} →
+      </a>
+    );
+  }
+  return (
+    <button type="button" className="pilar__ir" onClick={() => irASeccion(destino.seccion)}>
+      {texto} →
+    </button>
+  );
+}
 
 // Arriba de todo: qué es CULE, para qué sirve y qué se puede consultar hoy.
 export function Presentacion() {
@@ -117,9 +133,7 @@ export function Presentacion() {
                 </li>
               ))}
             </ul>
-            <button type="button" className="pilar__ir" onClick={() => irASeccion(pilar.seccion)}>
-              {pilar.irA} →
-            </button>
+            <IrA destino={pilar.destino} texto={pilar.irA} />
           </article>
         ))}
       </div>

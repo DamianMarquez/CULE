@@ -37,7 +37,10 @@ app.use("/api", (_req, res) => {
 });
 
 // El front compilado (apps/web/dist): archivos con hash en el nombre. index.html no se sirve directo, lo arma paginas.ts.
-app.use(express.static(path.resolve(__dirname, "../../web/dist"), { index: false }));
+const FRONT = path.resolve(__dirname, "../../web/dist");
+// Los de /assets cambian de nombre en cada build: el navegador los guarda un año y no los vuelve a pedir (página más rápida).
+app.use("/assets", express.static(path.join(FRONT, "assets"), { index: false, immutable: true, maxAge: "1y" }));
+app.use(express.static(FRONT, { index: false }));
 
 app.use(sitemapRouter);
 

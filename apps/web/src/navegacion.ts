@@ -7,6 +7,7 @@ import { normalizar } from "./formato";
 //   /votacion/diputados/4512         una votación (acta de la cámara)
 //   /legislador/senado/123-perez-ana una ficha (id del legislador; el nombre es solo para leerla)
 //   /ley/27702                       una ley
+//   /costo-del-congreso, /leyes-sancionadas, /votaciones/senado   el tablero de un solo tema (las búsquedas más comunes)
 //   /datos, /acerca, /contacto, ...  páginas fijas
 // Lo que no tiene página propia (años, bloque) viaja como parámetro: /senado?anios=2024,2025&bloque=...
 // El BFF (apps/bff/src/paginas.ts) reconoce las mismas rutas para armar el HTML de cada una.
@@ -14,7 +15,22 @@ const PANTALLAS = ["tablero", "datos", "acerca", "proximamente", "contacto", "av
 export type Pantalla = (typeof PANTALLAS)[number];
 const FIJAS: Pantalla[] = ["datos", "acerca", "proximamente", "contacto", "aviso-legal"];
 
-type Parametro = "anios" | "camara" | "bloque" | "legislador" | "acta" | "ley";
+type Parametro = "anios" | "camara" | "bloque" | "legislador" | "acta" | "ley" | "tema";
+
+// Temas con página propia: muestran solo las secciones del tablero de ese tema.
+const TEMAS = ["costo", "leyes", "votaciones"] as const;
+export type Tema = (typeof TEMAS)[number];
+const RUTA_DE_TEMA: Record<Exclude<Tema, "votaciones">, string> = { costo: "/costo-del-congreso", leyes: "/leyes-sancionadas" };
+export const rutaDeTema = (tema: Tema, camara: Camara) => (tema === "votaciones" ? `/votaciones/${camara}` : RUTA_DE_TEMA[tema]);
+const esTema = (valor: string | null): valor is Tema => TEMAS.some((tema) => tema === valor);
+
+// Las páginas de tema, con el nombre con que se enlazan desde las otras y desde el pie.
+export const PAGINAS_DE_TEMA = [
+  { ruta: rutaDeTema("costo", "diputados"), nombre: "Cuánto cuesta el Congreso" },
+  { ruta: rutaDeTema("leyes", "diputados"), nombre: "Leyes sancionadas" },
+  { ruta: rutaDeTema("votaciones", "diputados"), nombre: "Cómo votaron los diputados" },
+  { ruta: rutaDeTema("votaciones", "senado"), nombre: "Cómo votaron los senadores" },
+];
 
 export const rutaDe = (pantalla: Pantalla) => (pantalla === "tablero" ? "/" : `/${pantalla}`);
 
@@ -50,26 +66,30 @@ function leerUbicacion(camino: string, consulta: string): Ubicacion {
     return tablero({ camara: segunda, legislador: tercera });
   }
   if (partes.length === 2 && primera === "ley" && /^\d+$/.test(segunda)) return tablero({ ley: segunda });
+  if (partes.length === 2 && primera === "votaciones" && esCamara(segunda)) return tablero({ tema: "votaciones", camara: segunda });
+  const tema = Object.entries(RUTA_DE_TEMA).find(([, ruta]) => `/${partes.join("/")}` === ruta);
+  if (tema) return tablero({ tema: tema[0] });
   const fija = FIJAS.find((pantalla) => partes.length === 1 && pantalla === primera);
   return { pantalla: fija ?? "no-encontrada", parametros };
 }
 
-// Arma la URL del tablero: la votación, el legislador o la ley abiertos van en el camino (en ese orden); el resto, en la consulta.
+// Arma la URL del tablero: la votación, el legislador, la ley o el tema abiertos van en el camino (en ese orden); el resto, en la consulta.
 function urlDelTablero(entrada: URLSearchParams): string {
   const parametros = new URLSearchParams(entrada);
   const camara = parametros.get("camara") === "senado" ? "senado" : "diputados";
-  const [acta, legislador, ley] = (["acta", "legislador", "ley"] as const).map((nombre) => parametros.get(nombre));
-  for (const nombre of ["camara", "acta", "legislador", "ley"]) parametros.delete(nombre);
+  const [acta, legislador, ley, tema] = (["acta", "legislador", "ley", "tema"] as const).map((nombre) => parametros.get(nombre));
+  for (const nombre of ["camara", "acta", "legislador", "ley", "tema"]) parametros.delete(nombre);
 
   let camino: string;
   if (acta) camino = `/votacion/${camara}/${acta}`;
   else if (legislador) camino = `/legislador/${camara}/${legislador}`;
   else if (ley) camino = `/ley/${ley}`;
+  else if (esTema(tema)) camino = rutaDeTema(tema, camara);
   else camino = camara === "senado" ? "/senado" : "/";
 
   if (acta && legislador) parametros.set("legislador", legislador);
   if ((acta || legislador) && ley) parametros.set("ley", ley);
-  if (!acta && !legislador && ley && camara === "senado") parametros.set("camara", camara);
+  if (!acta && !legislador && camara === "senado" && (ley || (esTema(tema) && tema !== "votaciones"))) parametros.set("camara", camara);
   const consulta = parametros.toString().replaceAll("%2C", ",");
   return consulta ? `${camino}?${consulta}` : camino;
 }
@@ -141,6 +161,11 @@ export function useAniosDelLink(): number[] {
   const valor = useParametroDelLink("anios") ?? "";
   if (!/^\d{4}(,\d{4})*$/.test(valor)) return [];
   return [...new Set(valor.split(",").map(Number))].sort((a, b) => a - b);
+}
+
+export function useTemaDelLink(): Tema | null {
+  const tema = useParametroDelLink("tema");
+  return esTema(tema) ? tema : null;
 }
 
 export function useCamaraDelLink(): Camara {
