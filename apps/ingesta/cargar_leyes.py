@@ -34,6 +34,8 @@ from pathlib import Path
 import psycopg
 import requests
 
+from resumenes import refrescar_resumenes
+
 URL_DATASET = "https://datos.jus.gob.ar/api/3/action/package_show?id=base-de-datos-legislativos-infoleg"
 NOMBRE_RECURSO = "Base Infoleg Normativa Nacional"
 URL_TEXTO = "https://www.argentina.gob.ar/normativa/nacional/norma-{id}/texto"
@@ -275,6 +277,7 @@ def main() -> None:
     if not args.sin_guardar:
         with psycopg.connect(os.environ["DATABASE_URL"]) as conexion:
             guardar(conexion, leyes)
+            refrescar_resumenes(conexion)
 
 
 if __name__ == "__main__":

@@ -27,28 +27,17 @@ export interface Ley {
 
 const ANIO_SANCION = `extract(year from l.fecha_sancion)::int`;
 
+// Precalculado por año de sanción en resumen_leyes_anio (migración 0010). sinPublicar: números de ley sancionados que no
+// aparecen publicados (huecos en la numeración), lo habitual es un veto total.
 const RESUMEN_POR_ANIO = `
-  select ${ANIO_SANCION} as anio,
-         count(*)::int as leyes,
-         coalesce(sum(l.articulos), 0)::int as articulos,
-         count(*) filter (where l.articulos is null)::int as "sinConteo"
-    from ley l
-   where $1::int[] is null or ${ANIO_SANCION} = any($1)
-   group by 1
-   order by 1`;
-
-// Huecos en la numeración. El año sale de las leyes vecinas, solo si las dos son del mismo año.
-const SIN_PUBLICAR = `
-  with faltantes as (
-    select n as numero
-      from generate_series((select min(numero) from ley), (select max(numero) from ley)) n
-     where not exists (select 1 from ley where numero = n)
-  )
-  select f.numero,
-         (select ${ANIO_SANCION} from ley l where l.numero < f.numero order by l.numero desc limit 1) as antes,
-         (select ${ANIO_SANCION} from ley l where l.numero > f.numero order by l.numero limit 1) as despues
-    from faltantes f
-   order by f.numero`;
+  select anio,
+         leyes,
+         articulos,
+         sin_conteo as "sinConteo",
+         sin_publicar as "sinPublicar"
+    from resumen_leyes_anio
+   where $1::int[] is null or anio = any($1)
+   order by anio`;
 
 const FUENTES = `
   select distinct ${FUENTE_JSON} as fuente
@@ -116,21 +105,15 @@ leyesRouter.get("/resumen", async (req, res) => {
 
 // Por año de sanción: leyes, artículos, sin conteo y números sin publicar. anios null = todos. La usan /api y el MCP.
 export async function resumenLeyes(anios: number[] | null) {
-  const [{ rows }, { rows: faltantes }, { rows: fuentes }] = await Promise.all([
-    pool.query<Omit<ResumenLeyes, "enCurso" | "sinPublicar">>(RESUMEN_POR_ANIO, [anios]),
-    pool.query<{ numero: number; antes: number | null; despues: number | null }>(SIN_PUBLICAR),
+  const [{ rows }, { rows: fuentes }] = await Promise.all([
+    pool.query<Omit<ResumenLeyes, "enCurso">>(RESUMEN_POR_ANIO, [anios]),
     pool.query<{ fuente: Fuente }>(FUENTES),
   ]);
   const anioActual = anioActualArgentina();
-  const anioDe = (faltante: (typeof faltantes)[number]) => (faltante.antes === faltante.despues ? faltante.antes : null);
 
   return {
     aclaracion: ACLARACION,
-    anios: rows.map((fila) => ({
-      ...fila,
-      enCurso: fila.anio === anioActual,
-      sinPublicar: faltantes.filter((faltante) => anioDe(faltante) === fila.anio).map((faltante) => faltante.numero),
-    })),
+    anios: rows.map((fila): ResumenLeyes => ({ ...fila, enCurso: fila.anio === anioActual })),
     fuentes: fuentes.map((fila) => fila.fuente),
   };
 }

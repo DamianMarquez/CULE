@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler } from "express";
 import path from "node:path";
+import { cacheDeLectura } from "./cache.js";
 import { contactoRouter } from "./contacto.js";
 import { descargasRouter } from "./descargas.js";
 import { FALTA_DATABASE_URL, pool } from "./db.js";
@@ -26,6 +27,8 @@ app.get("/api/salud", async (_req, res) => {
   res.json({ estado: "ok" });
 });
 
+// Todo lo demás de /api solo lee: respuestas guardadas en memoria un rato (cache.ts).
+app.use("/api", cacheDeLectura);
 app.use("/api/votaciones", votacionesRouter);
 app.use("/api/gasto", gastoRouter);
 app.use("/api/leyes", leyesRouter);
