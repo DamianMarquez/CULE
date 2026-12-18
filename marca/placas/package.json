@@ -1,0 +1,15 @@
+{
+  "name": "cule-placas",
+  "private": true,
+  "description": "Generador de placas de Cule.ar para redes (Instagram, TikTok y X)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "estudio": "node estudio.mjs",
+    "placas": "node generar.mjs",
+    "logo": "node generar.mjs logo"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
