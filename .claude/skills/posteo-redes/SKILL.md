@@ -13,9 +13,9 @@ La guía completa está en `marca/README.md`. Leela antes de empezar: colores, t
 2. **Datos**: solo de cule.ar o de las fuentes oficiales que usa el sitio (MCP público en `cule.ar/mcp`, `/datos`, o la base). Nunca de memoria. Si un número no se puede verificar, dejalo como `[completar]` y avisá.
 3. **Texto**: tono de acta, una idea por placa, cifras grandes en la placa 1, contexto en la siguiente. En "Cuánto cuesta", costo por ley, por artículo y por sesión juntos. En "Cómo se votó", todos los bloques o el criterio dicho.
 4. **JSON**: creá `marca/placas/posteos/AAAA-MM-DD-tema.json` copiando uno existente. Incluí `textos` para instagram, tiktok y x (X: menos de 280 caracteres).
-5. **Generar**: `cd marca/placas && npm run placas -- posteos/<archivo>.json` (la primera vez `npm install && npx playwright install chromium`). Si el generador frena por una palabra valorativa, reescribí la frase; no la esquives con sinónimos.
+5. **Generar**: `cd marca/placas && npm run placas -- <nombre sin .json>` (la primera vez `npm install && npx playwright install chromium`). Si el generador frena por una palabra valorativa, reescribí la frase; no la esquives con sinónimos.
 6. **Revisar**: mirá las placas generadas antes de entregarlas (que no se corte texto, que la fuente se lea). Repasá las 12 reglas una por una.
-7. **Entregar**: las placas de `marca/placas/salida/<archivo>/`, el `textos.txt` y la línea para la planilla de rotación (fecha, serie, bloques, provincia, legisladores mencionados). Publicar lo hace Damian.
+7. **Entregar**: decile a Damian que puede abrirlo en el estudio local (`npm run estudio`) para revisarlo, y pasale las placas de `marca/placas/salida/<archivo>/`, el `textos.txt` y la línea para la planilla de rotación (fecha, serie, bloques, provincia, legisladores mencionados). Publicar lo hace Damian.
 
 ## Nunca
 

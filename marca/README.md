@@ -119,18 +119,20 @@ Una pieza, tres salidas: el mismo JSON genera las placas de las tres redes.
 ## Cómo hacer un posteo
 
 1. Elegir la serie según el día y sacar los datos de cule.ar (o del MCP público en `cule.ar/mcp`, o de `/datos`). Para gráficos, usar "Descargar imagen" del sitio.
-2. Copiar un JSON de `placas/posteos/` y editarlo. Nombre: `AAAA-MM-DD-tema.json`.
-3. Generar:
+2. Abrir el estudio local, que corre solo en tu compu:
 
    ```sh
    cd marca/placas
    npm install && npx playwright install chromium   # solo la primera vez
-   npm run placas -- posteos/2026-12-18-codigo-civil.json          # las tres redes
-   npm run placas -- posteos/2026-12-18-codigo-civil.json ig,x     # solo algunas
+   npm run estudio                                  # después abrí http://localhost:4321
    ```
 
-4. Revisar `placas/salida/<nombre>/`: las placas (`ig-01.png`, `x-01.png`, `tiktok-01.png`…) y `textos.txt` con el texto de cada red. La carpeta `salida/` no se sube al repo; el JSON sí, como registro de lo publicado.
+   En el estudio: "Nuevo posteo" (o elegir uno de la lista), completar serie, fecha, fuente, link y placas, subir los gráficos descargados del sitio, y mirar la vista previa en Instagram, TikTok y X. Si algo no cumple las reglas, aparece en rojo arriba.
+3. "Guardar" y "Generar placas". Cada placa se descarga con su botón, o todas juntas con "Descargar todas". "Abrir carpeta" abre la carpeta con los PNG. Los textos de cada red se copian con "Copiar".
+4. Subir a mano a cada red. Los PNG quedan en `placas/salida/<nombre>/` (fuera del repo); el JSON queda en `placas/posteos/` como registro de lo publicado.
 5. Pasar la lista de reglas, anotar en la planilla de rotación y programar.
+
+Sin el estudio, desde la terminal: `npm run placas -- 2026-12-18-codigo-civil` (todas las redes) o `npm run placas -- 2026-12-18-codigo-civil ig,x`.
 
 ### Formato del JSON
 
@@ -151,7 +153,7 @@ Una pieza, tres salidas: el mismo JSON genera las placas de las tres redes.
 ```
 
 - `serie`, `fuente`, `link` (de cule.ar), `fecha` (del dato, AAAA-MM-DD) y `placas` son obligatorios.
-- Cada placa puede tener `cifra`, `titulo`, `texto` e `imagen` (ruta relativa al JSON).
+- Cada placa puede tener `cifra`, `titulo`, `texto` e `imagen` (ruta relativa a `placas/posteos/`; el estudio las guarda en `posteos/imagenes/`).
 - `tema`: `claro` (por defecto) u `oscuro`.
 - La placa de cierre (logo, lema, link y la aclaración de que el Congreso también controla y debate) se agrega sola.
 - Si aparece una palabra valorativa, el generador no genera y dice cuál es.

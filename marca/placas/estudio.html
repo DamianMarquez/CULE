@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Estudio de posteos · Cule.ar</title>
+<link rel="icon" href="data:,">
+<style>
+  @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=IBM+Plex+Mono:wght@500&display=swap");
+  :root { --tinta: #191919; --papel: #F6F6F4; --gris: #666; --linea: #ddd; --error: #b3261e; font-family: Inter, system-ui, sans-serif; color: var(--tinta); }
+  * { box-sizing: border-box; }
+  body { margin: 0; display: grid; grid-template-columns: 240px minmax(380px, 460px) 1fr; height: 100vh; background: var(--papel); }
+  aside, .formulario, .vista { overflow: auto; padding: 20px; }
+  aside { border-right: 1px solid var(--linea); background: #fff; }
+  .formulario { border-right: 1px solid var(--linea); }
+  h1 { font: 800 20px Inter; margin: 0 0 16px; } h1 small { display: block; font: 500 11px "IBM Plex Mono"; color: var(--gris); margin-top: 2px; }
+  h2 { font: 600 13px "IBM Plex Mono"; text-transform: uppercase; color: var(--gris); margin: 20px 0 8px; letter-spacing: .04em; }
+  button { font: 600 14px Inter; border: 1px solid var(--tinta); background: #fff; color: var(--tinta); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+  button.principal { background: var(--tinta); color: var(--papel); }
+  button:disabled { opacity: .4; cursor: default; }
+  .lista { list-style: none; padding: 0; margin: 12px 0 0; }
+  .lista button { width: 100%; text-align: left; border: 0; border-radius: 6px; padding: 8px; font-weight: 400; background: none; }
+  .lista button[aria-current="true"] { background: var(--papel); font-weight: 600; }
+  .lista small { display: block; color: var(--gris); font: 500 11px "IBM Plex Mono"; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+  input, select, textarea { width: 100%; font: 400 14px Inter; padding: 7px 9px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+  textarea { resize: vertical; min-height: 60px; }
+  .fila { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .placa { border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px 12px; margin-bottom: 10px; background: #fff; }
+  .placa header { display: flex; justify-content: space-between; align-items: center; font: 500 12px "IBM Plex Mono"; color: var(--gris); }
+  .placa header button { border: 0; padding: 2px 6px; font-size: 12px; }
+  .contador { float: right; font: 500 11px "IBM Plex Mono"; color: var(--gris); } .contador.pasado { color: var(--error); }
+  .errores { color: var(--error); font-size: 14px; padding: 10px 12px; border: 1px solid var(--error); border-radius: 8px; margin: 0 0 12px; }
+  .errores:empty { display: none; }
+  .acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+  .estado { font: 500 12px "IBM Plex Mono"; color: var(--gris); }
+  .pestanias { display: flex; gap: 4px; margin-bottom: 12px; }
+  .pestanias button[aria-pressed="true"] { background: var(--tinta); color: var(--papel); }
+  .miniaturas { display: flex; flex-wrap: wrap; gap: 16px; }
+  .miniatura { overflow: hidden; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.15); position: relative; }
+  .miniatura iframe { border: 0; transform-origin: 0 0; pointer-events: none; }
+  .miniatura a { position: absolute; inset: auto 6px 6px auto; font: 600 12px Inter; background: var(--tinta); color: var(--papel); padding: 4px 8px; border-radius: 6px; text-decoration: none; }
+  .textos { display: grid; gap: 10px; margin-top: 20px; }
+  .textos div { background: #fff; border: 1px solid var(--linea); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; font-size: 14px; }
+  .textos div button { float: right; padding: 4px 8px; font-size: 12px; }
+  .vacio { color: var(--gris); }
+</style>
+</head>
+<body>
+<aside>
+  <h1>CULE¹ <small>ESTUDIO DE POSTEOS</small></h1>
+  <button id="nuevo" class="principal">Nuevo posteo</button>
+  <ul class="lista" id="lista"></ul>
+</aside>
+
+<section class="formulario" id="formulario">
+  <p class="vacio">Elegí un posteo de la lista o creá uno nuevo.</p>
+</section>
+
+<section class="vista">
+  <div class="errores" id="errores"></div>
+  <div class="acciones">
+    <button id="guardar" disabled>Guardar</button>
+    <button id="generar" class="principal" disabled>Generar placas</button>
+    <button id="descargar" disabled>Descargar todas</button>
+    <button id="abrir" disabled>Abrir carpeta</button>
+    <span class="estado" id="estado"></span>
+  </div>
+  <div class="pestanias" id="pestanias"></div>
+  <div class="miniaturas" id="miniaturas"></div>
+  <div class="textos" id="textos"></div>
+</section>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const api = async (ruta, opciones = {}) => {
+  const res = await fetch(`/api/${ruta}`, opciones);
+  const datos = await res.json();
+  if (!res.ok) throw new Error(datos.error);
+  return datos;
+};
+const json = (metodo, cuerpo) => ({ method: metodo, headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+
+const estado = { nombre: null, posteo: null, generados: [], red: "ig", cambios: false, series: [], redes: {} };
+const LIMITE_X = 280;
+
+function mostrarLista(posteos) {
+  $("lista").replaceChildren(...posteos.map(({ nombre, serie }) => {
+    const li = document.createElement("li");
+    const boton = document.createElement("button");
+    boton.setAttribute("aria-current", String(nombre === estado.nombre));
+    boton.append(nombre, Object.assign(document.createElement("small"), { textContent: serie }));
+    boton.onclick = () => abrir(nombre);
+    li.append(boton);
+    return li;
+  }));
+}
+
+function campo(etiqueta, valor, alCambiar, { tipo = "input", opciones, contador } = {}) {
+  const label = document.createElement("label");
+  label.textContent = etiqueta;
+  let control;
+  if (tipo === "select") {
+    control = document.createElement("select");
+    control.append(...opciones.map((o) => new Option(o, o)));
+  } else {
+    control = document.createElement(tipo);
+    if (tipo === "input") control.type = etiqueta === "Fecha del dato" ? "date" : "text";
+  }
+  control.value = valor ?? "";
+  const cuenta = contador && Object.assign(document.createElement("span"), { className: "contador" });
+  const actualizar = () => {
+    if (cuenta) {
+      cuenta.textContent = `${control.value.length}/${contador}`;
+      cuenta.classList.toggle("pasado", control.value.length > contador);
+    }
+  };
+  control.oninput = () => { alCambiar(control.value); actualizar(); cambio(); };
+  actualizar();
+  if (cuenta) label.append(cuenta);
+  return [label, control];
+}
+
+function mostrarFormulario() {
+  const p = estado.posteo;
+  const f = $("formulario");
+  f.replaceChildren();
+  f.append(Object.assign(document.createElement("h1"), { textContent: estado.nombre }));
+  f.append(...campo("Serie", p.serie, (v) => (p.serie = v), { tipo: "select", opciones: estado.series }));
+  const fila = document.createElement("div");
+  fila.className = "fila";
+  const [lf, cf] = campo("Fecha del dato", p.fecha, (v) => (p.fecha = v));
+  const [lt, ct] = campo("Tema", p.tema ?? "claro", (v) => (p.tema = v), { tipo: "select", opciones: ["claro", "oscuro"] });
+  for (const controles of [[lf, cf], [lt, ct]]) {
+    const columna = document.createElement("div");
+    columna.append(...controles);
+    fila.append(columna);
+  }
+  f.append(fila);
+  f.append(...campo("Fuente", p.fuente, (v) => (p.fuente = v)));
+  f.append(...campo("Link en cule.ar", p.link, (v) => (p.link = v)));
+
+  f.append(Object.assign(document.createElement("h2"), { textContent: "Placas" }));
+  p.placas.forEach((placa, i) => {
+    const caja = document.createElement("div");
+    caja.className = "placa";
+    const cabecera = document.createElement("header");
+    cabecera.append(`Placa ${i + 1}`);
+    const botones = document.createElement("span");
+    const mover = (delta) => () => { const [x] = p.placas.splice(i, 1); p.placas.splice(i + delta, 0, x); mostrarFormulario(); cambio(); };
+    if (i > 0) botones.append(Object.assign(document.createElement("button"), { textContent: "↑", title: "Subir", onclick: mover(-1) }));
+    if (i < p.placas.length - 1) botones.append(Object.assign(document.createElement("button"), { textContent: "↓", title: "Bajar", onclick: mover(1) }));
+    botones.append(Object.assign(document.createElement("button"), { textContent: "Quitar", onclick: () => { p.placas.splice(i, 1); mostrarFormulario(); cambio(); } }));
+    cabecera.append(botones);
+    caja.append(cabecera);
+    caja.append(...campo("Cifra grande", placa.cifra, (v) => (placa.cifra = v || undefined)));
+    caja.append(...campo("Título", placa.titulo, (v) => (placa.titulo = v || undefined), { tipo: "textarea" }));
+    caja.append(...campo("Texto", placa.texto, (v) => (placa.texto = v || undefined), { tipo: "textarea" }));
+    const [li, ci] = campo("Imagen (gráfico descargado del sitio)", placa.imagen, (v) => (placa.imagen = v || undefined));
+    const subir = Object.assign(document.createElement("input"), { type: "file", accept: "image/png,image/jpeg" });
+    subir.onchange = async () => {
+      const archivo = subir.files[0];
+      if (!archivo) return;
+      const { ruta } = await api(`imagenes?nombre=${encodeURIComponent(`${estado.nombre}-${archivo.name}`)}`, { method: "POST", body: archivo });
+      placa.imagen = ruta;
+      ci.value = ruta;
+      cambio();
+    };
+    caja.append(li, ci, subir);
+    f.append(caja);
+  });
+  f.append(Object.assign(document.createElement("button"), { textContent: "Agregar placa", onclick: () => { p.placas.push({}); mostrarFormulario(); cambio(); } }));
+
+  f.append(Object.assign(document.createElement("h2"), { textContent: "Texto de cada red" }));
+  p.textos ??= {};
+  for (const [red, { nombre }] of Object.entries(estado.redes)) {
+    const clave = red === "ig" ? "instagram" : red;
+    f.append(...campo(nombre, p.textos[clave], (v) => (p.textos[clave] = v), { tipo: "textarea", contador: red === "x" ? LIMITE_X : undefined }));
+  }
+}
+
+let espera;
+function cambio() {
+  estado.cambios = true;
+  $("guardar").disabled = false;
+  $("generar").disabled = true;
+  $("estado").textContent = "Sin guardar";
+  clearTimeout(espera);
+  espera = setTimeout(vistaPrevia, 300);
+}
+
+async function vistaPrevia() {
+  if (!estado.posteo) return;
+  const { paginas, errores, textos } = await api("vista", json("POST", { posteo: estado.posteo, red: estado.red }));
+  $("errores").textContent = errores.length ? `No cumple las reglas: ${errores.join(" ")}` : "";
+  const { ancho, alto } = estado.redes[estado.red];
+  const escala = 260 / ancho;
+  $("miniaturas").replaceChildren(...paginas.map((html, i) => {
+    const caja = document.createElement("div");
+    caja.className = "miniatura";
+    caja.style.width = `${ancho * escala}px`;
+    caja.style.height = `${alto * escala}px`;
+    const marco = Object.assign(document.createElement("iframe"), { srcdoc: html, width: ancho, height: alto });
+    marco.style.transform = `scale(${escala})`;
+    caja.append(marco);
+    const archivo = `${estado.red}-${String(i + 1).padStart(2, "0")}.png`;
+    if (!estado.cambios && estado.generados.includes(archivo)) {
+      caja.append(Object.assign(document.createElement("a"), { href: `/salida/${estado.nombre}/${archivo}`, download: `${estado.nombre}-${archivo}`, textContent: "Descargar" }));
+    }
+    return caja;
+  }));
+  $("textos").replaceChildren(...textos.split(/\n(?=## )/).filter(Boolean).map((bloque) => {
+    const caja = document.createElement("div");
+    const texto = bloque.replace(/^## \S+\n/, "");
+    const copiar = Object.assign(document.createElement("button"), { textContent: "Copiar" });
+    copiar.onclick = async () => { await navigator.clipboard.writeText(texto); copiar.textContent = "Copiado"; };
+    caja.append(copiar, bloque);
+    return caja;
+  }));
+  const hayPlacas = estado.generados.some((a) => a.startsWith(`${estado.red}-`));
+  $("descargar").disabled = estado.cambios || !hayPlacas;
+  $("abrir").disabled = estado.cambios || !hayPlacas;
+}
+
+function mostrarPestanias() {
+  $("pestanias").replaceChildren(...Object.entries(estado.redes).map(([red, { nombre, ancho, alto }]) => {
+    const boton = Object.assign(document.createElement("button"), { textContent: `${nombre} ${ancho}×${alto}` });
+    boton.setAttribute("aria-pressed", String(red === estado.red));
+    boton.onclick = () => { estado.red = red; mostrarPestanias(); vistaPrevia(); };
+    return boton;
+  }));
+}
+
+async function abrir(nombre) {
+  if (estado.cambios && !confirm("Hay cambios sin guardar. ¿Descartarlos?")) return;
+  const { posteo, generados } = await api(`posteos/${nombre}`);
+  Object.assign(estado, { nombre, posteo, generados, cambios: false });
+  $("guardar").disabled = true;
+  $("generar").disabled = false;
+  $("estado").textContent = generados.length ? "Placas generadas" : "";
+  mostrarFormulario();
+  mostrarLista((await api("inicio")).posteos);
+  vistaPrevia();
+}
+
+$("guardar").onclick = async () => {
+  const { posteos } = await api(`posteos/${estado.nombre}`, json("PUT", estado.posteo));
+  estado.cambios = false;
+  $("guardar").disabled = true;
+  $("generar").disabled = false;
+  $("estado").textContent = "Guardado. Generá las placas para descargarlas.";
+  mostrarLista(posteos);
+  vistaPrevia();
+};
+
+$("generar").onclick = async () => {
+  $("generar").disabled = true;
+  $("estado").textContent = "Generando…";
+  try {
+    estado.generados = (await api(`generar/${estado.nombre}`, { method: "POST" })).generados;
+    $("estado").textContent = "Placas generadas";
+  } catch (error) {
+    $("estado").textContent = "";
+    $("errores").textContent = `No se generó: ${error.message}`;
+  }
+  $("generar").disabled = false;
+  vistaPrevia();
+};
+
+$("descargar").onclick = async () => {
+  for (const archivo of estado.generados.filter((a) => a.startsWith(`${estado.red}-`))) {
+    Object.assign(document.createElement("a"), { href: `/salida/${estado.nombre}/${archivo}`, download: `${estado.nombre}-${archivo}` }).click();
+    await new Promise((r) => setTimeout(r, 300));
+  }
+};
+
+$("abrir").onclick = () => api(`abrir/${estado.nombre}`, { method: "POST" });
+
+$("nuevo").onclick = async () => {
+  const hoy = new Date().toLocaleDateString("sv");
+  const tema = prompt("Nombre corto del tema (sin espacios), por ejemplo: costo-sesion-2024");
+  if (!tema) return;
+  const nombre = `${hoy}-${tema.trim().toLowerCase().replace(/[^\w-]+/g, "-")}`;
+  const posteo = { serie: estado.series[0], fuente: "", link: "cule.ar/", fecha: hoy, placas: [{}, {}], textos: {} };
+  await api(`posteos/${nombre}`, json("PUT", posteo));
+  estado.cambios = false;
+  abrir(nombre);
+};
+
+window.onbeforeunload = () => (estado.cambios ? true : undefined);
+
+const inicio = await api("inicio");
+Object.assign(estado, { series: inicio.series, redes: inicio.redes });
+mostrarLista(inicio.posteos);
+mostrarPestanias();
+</script>
+</body>
+</html>

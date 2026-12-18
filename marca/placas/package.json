@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "estudio": "node estudio.mjs",
     "placas": "node generar.mjs",
     "logo": "node generar.mjs logo"
   },
