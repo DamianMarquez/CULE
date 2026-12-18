@@ -46,20 +46,18 @@ const BLOQUE = `coalesce(vo.bloque, '${SIN_BLOQUE}')`;
 // Año calendario en hora argentina: una votación del 31/12 a las 23 h no se corre al año siguiente.
 const ANIO_ARGENTINA = `extract(year from v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::int`;
 
+// Precalculado por año en resumen_votaciones_anio (migración 0010).
 const RESUMEN_POR_ANIO = `
-  select ${ANIO_ARGENTINA} as anio,
-         count(*)::int as votaciones,
-         count(distinct v.sesion_id)::int as sesiones,
-         count(*) filter (where v.resultado = 'afirmativo')::int as afirmativas,
-         count(*) filter (where v.resultado = 'negativo')::int as negativas,
-         jsonb_agg(distinct ${FUENTE_JSON}) as fuentes
-    from votacion v
-    join fuente f on f.id = v.fuente_id
-   where v.camara = $1
-   group by 1
-  having $2::int[] is null
-      or ${ANIO_ARGENTINA} = any($2)
-   order by 1`;
+  select r.anio,
+         r.votaciones,
+         r.sesiones,
+         r.afirmativas,
+         r.negativas,
+         (select jsonb_agg(${FUENTE_JSON} order by f.id) from fuente f where f.id = any(r.fuente_ids)) as fuentes
+    from resumen_votaciones_anio r
+   where r.camara = $1
+     and ($2::int[] is null or r.anio = any($2))
+   order by r.anio`;
 
 const VOTACIONES_DEL_ANIO = `
   select v.acta_id as "actaId",
@@ -83,11 +81,10 @@ const VOTACIONES_DEL_ANIO = `
 
 // Fuentes de las votaciones de los años pedidos, para mostrarlas debajo de cada gráfico.
 const FUENTES_DE_ANIOS = `
-  select distinct ${FUENTE_JSON} as fuente
-    from votacion v
-    join fuente f on f.id = v.fuente_id
-   where v.camara = $1
-     and ${ANIO_ARGENTINA} = any($2)`;
+  select ${FUENTE_JSON} as fuente
+    from fuente f
+   where f.id in (select unnest(r.fuente_ids) from resumen_votaciones_anio r where r.camara = $1 and r.anio = any($2))
+   order by f.id`;
 
 const VOTACIONES_POR_DIA = `
   select to_char(v.fecha_hora at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as fecha,
@@ -98,43 +95,32 @@ const VOTACIONES_POR_DIA = `
    group by 1
    order by 1`;
 
+// Último bloque y provincia de un legislador en varios años de presentismo_anio (alias p): el bloque del último año en que votó
+// y la provincia por la que más votó.
+const ULTIMO_BLOQUE = `(array_agg(p.ultimo_bloque order by p.ultima desc))[1]`;
+const DISTRITO = `(array_agg(p.distrito order by p.votaciones desc, p.anio desc))[1]`;
+
+// Quiénes votaron en los años pedidos, con su presentismo: suma de lo precalculado por año en presentismo_anio (migración 0010).
 // "Ausente" es lo que registra el acta: no votó en esa votación nominal.
 // Por sesión: faltó a todas sus votaciones (ausente a la sesión) o solo a algunas (llegó tarde o se fue antes).
-// Con el último bloque y la provincia por la que figura, para filtrar el ranking.
-const PRESENTISMO = `
-  with por_sesion as (
-    select vo.legislador_id,
-           count(*) as votaciones,
-           count(*) filter (where vo.voto = 'ausente') as ausencias,
-           max(v.fecha_hora) as ultima,
-           (array_agg(${BLOQUE} order by v.fecha_hora desc))[1] as bloque,
-           mode() within group (order by vo.distrito) as distrito
-      from voto vo
-      join votacion v on v.id = vo.votacion_id
-     where v.camara = $1
-       and ${ANIO_ARGENTINA} = any($2)
-     group by vo.legislador_id, v.sesion_id
-  )
+const LEGISLADORES_DE_ANIOS = `
   select l.id::int as id,
          l.nombre,
-         (array_agg(p.bloque order by p.ultima desc))[1] as "ultimoBloque",
-         mode() within group (order by p.distrito) as distrito,
+         ${ULTIMO_BLOQUE} as "ultimoBloque",
+         ${DISTRITO} as distrito,
          sum(p.votaciones)::int as votaciones,
          sum(p.ausencias)::int as ausencias,
-         count(*)::int as sesiones,
-         count(*) filter (where p.ausencias = p.votaciones)::int as "sesionesAusente",
-         count(*) filter (where p.ausencias > 0 and p.ausencias < p.votaciones)::int as "sesionesParcial"
-    from por_sesion p
+         sum(p.sesiones)::int as sesiones,
+         sum(p.sesiones_ausente)::int as "sesionesAusente",
+         sum(p.sesiones_parcial)::int as "sesionesParcial"
+    from presentismo_anio p
     join legislador l on l.id = p.legislador_id
+   where p.camara = $1
+     and p.anio = any($2)
    group by l.id, l.nombre
    order by l.nombre`;
 
-interface PresentismoLegislador {
-  id: number;
-  nombre: string;
-  ultimoBloque: string;
-  distrito: string | null;
-  votaciones: number;
+interface PresentismoLegislador extends LegisladorDeAnios {
   ausencias: number;
   sesiones: number;
   sesionesAusente: number;
@@ -257,7 +243,7 @@ votacionesRouter.get("/presentismo", async (req, res) => {
   const { camara, anios } = filtro;
 
   const [{ rows: legisladores }, fuentes] = await Promise.all([
-    pool.query<PresentismoLegislador>(PRESENTISMO, [camara, anios]),
+    pool.query<PresentismoLegislador>(LEGISLADORES_DE_ANIOS, [camara, anios]),
     fuentesDeAnios(camara, anios),
   ]);
   res.json({ camara, anios, legisladores, fuentes });
@@ -267,29 +253,15 @@ votacionesRouter.get("/presentismo", async (req, res) => {
 
 const EMITIDO = `vo.voto in ('afirmativo', 'negativo', 'abstencion')`;
 
-// Votos de la cámara ($1) en los años pedidos ($2), con el bloque al votar. `extra` acota más (siempre texto fijo, nunca datos del pedido).
-const votosDeAnios = (extra = "") => `
-  votos as (
-    select vo.votacion_id, vo.legislador_id, ${BLOQUE} as bloque, vo.distrito, vo.voto
-      from voto vo
-      join votacion v on v.id = vo.votacion_id
-     where v.camara = $1
-       and ${ANIO_ARGENTINA} = any($2)
-       ${extra}
-  )`;
-
-// Cuántos votos de cada opción emitió cada bloque en cada votación. Necesita el CTE votos.
-const CONTEO_POR_BLOQUE = `
+// Cuántos votos de cada opción emitió cada bloque en cada votación de la cámara ($1) en los años pedidos ($2), precalculado en
+// conteo_bloque (migración 0010). `extra` acota más (siempre texto fijo, nunca datos del pedido).
+const conteoDeAnios = (extra = "") => `
   conteo as (
-    select votacion_id,
-           bloque,
-           count(*)::int as votos,
-           count(*) filter (where voto = 'ausente')::int as ausencias,
-           count(*) filter (where voto = 'afirmativo')::int as afirmativos,
-           count(*) filter (where voto = 'negativo')::int as negativos,
-           count(*) filter (where voto = 'abstencion')::int as abstenciones
-      from votos
-     group by 1, 2
+    select c.votacion_id, c.bloque, c.votos, c.ausencias, c.afirmativos, c.negativos, c.abstenciones
+      from conteo_bloque c
+     where c.camara = $1
+       and c.anio = any($2)
+       ${extra}
   )`;
 
 // Postura de cada bloque en cada votación: lo que votó la mayoría de sus presentes (afirmativo, negativo o abstención).
@@ -301,8 +273,8 @@ const POSTURA = `case
   end::tipo_voto`;
 const PRESENTES = "(c.afirmativos + c.negativos + c.abstenciones)";
 
-// Postura y presentes de cada bloque en cada votación. Necesita el CTE votos.
-const POSTURA_BLOQUE = `${CONTEO_POR_BLOQUE},
+// Postura y presentes de cada bloque en cada votación. Necesita el CTE conteo.
+const POSTURA_BLOQUE = `
   postura as (
     select c.votacion_id, c.bloque, ${PRESENTES} as presentes, ${POSTURA} as voto
       from conteo c
@@ -348,10 +320,12 @@ const VOTOS_DEL_ACTA = `
 // - rice: índice de Rice, promedio de |afirmativos - negativos| / (afirmativos + negativos). 1 = todos igual, 0 = mitad y mitad.
 //   Es la medida clásica de la ciencia política; no cuenta las abstenciones.
 const BLOQUES = `
-  with ${votosDeAnios()}, ${CONTEO_POR_BLOQUE},
+  with ${conteoDeAnios()},
   integrantes as (
     select bloque, count(distinct legislador_id)::int as integrantes
-      from votos
+      from integrante_bloque_anio
+     where camara = $1
+       and anio = any($2)
      group by bloque
   ),
   por_bloque as (
@@ -384,7 +358,13 @@ const BLOQUES = `
 
 // Integrantes de un bloque ($3) en los años pedidos, con su presentismo y cuánto votaron con el bloque.
 const INTEGRANTES_BLOQUE = `
-  with ${votosDeAnios(`and ${BLOQUE} = $3`)}, ${POSTURA_BLOQUE}
+  with ${conteoDeAnios("and c.bloque = $3")}, ${POSTURA_BLOQUE},
+  votos as (
+    select vo.votacion_id, vo.legislador_id, ${BLOQUE} as bloque, vo.distrito, vo.voto
+      from conteo c
+      join voto vo on vo.votacion_id = c.votacion_id
+     where ${BLOQUE} = $3
+  )
   select l.id::int as id,
          l.nombre,
          mode() within group (order by vo.distrito) as distrito,
@@ -395,21 +375,6 @@ const INTEGRANTES_BLOQUE = `
     from votos vo
     join legislador l on l.id = vo.legislador_id
     ${JOIN_POSTURA}
-   group by l.id, l.nombre
-   order by l.nombre`;
-
-// Para el buscador: quiénes votaron en los años pedidos, con el último bloque y la provincia por la que figuran.
-const LEGISLADORES = `
-  select l.id::int as id,
-         l.nombre,
-         (array_agg(${BLOQUE} order by v.fecha_hora desc))[1] as "ultimoBloque",
-         mode() within group (order by vo.distrito) as distrito,
-         count(*)::int as votaciones
-    from voto vo
-    join votacion v on v.id = vo.votacion_id
-    join legislador l on l.id = vo.legislador_id
-   where v.camara = $1
-     and ${ANIO_ARGENTINA} = any($2)
    group by l.id, l.nombre
    order by l.nombre`;
 
@@ -460,9 +425,19 @@ export async function mandatosDe(camara: Camara, id: number) {
 // empató, "ausente" si no hubo nadie presente; sin clave si ese bloque no estaba en esa votación.
 const BLOQUES_GRANDES = 4;
 const HISTORIAL = `
-  with ${votosDeAnios("and vo.votacion_id in (select votacion_id from voto where legislador_id = $3)")}, ${POSTURA_BLOQUE},
+  with votos as (
+    select vo.votacion_id, vo.legislador_id, ${BLOQUE} as bloque, vo.distrito, vo.voto
+      from voto vo
+      join votacion v on v.id = vo.votacion_id
+     where vo.legislador_id = $3
+       and v.camara = $1
+       and ${ANIO_ARGENTINA} = any($2)
+  ),
+  conteo as (
+    select c.* from conteo_bloque c where c.votacion_id in (select votacion_id from votos)
+  ), ${POSTURA_BLOQUE},
   grandes as (
-    select bloque, count(*) as votos from votos group by bloque order by 2 desc, bloque limit ${BLOQUES_GRANDES}
+    select bloque, sum(votos) as votos from conteo group by bloque order by 2 desc, bloque limit ${BLOQUES_GRANDES}
   )
   select v.acta_id as "actaId",
          v.fecha_hora as "fechaHora",
@@ -481,7 +456,6 @@ const HISTORIAL = `
     join votacion v on v.id = vo.votacion_id
     join fuente f on f.id = v.fuente_id
     ${JOIN_POSTURA}
-   where vo.legislador_id = $3
    order by v.fecha_hora desc, v.numero desc`;
 
 // Mandatos según la nómina oficial (tabla mandato), con su presentismo en las votaciones de cada período: desde que
@@ -595,7 +569,7 @@ votacionesRouter.get("/bloques/integrantes", async (req, res) => {
 // Coincidencia entre bloques: en cuántas votaciones la mayoría de cada par de bloques votó lo mismo. Solo cuentan las votaciones
 // en que los dos estuvieron y tuvieron postura (un bloque empatado o sin presentes no compara).
 const COINCIDENCIA = `
-  with ${votosDeAnios()}, ${POSTURA_BLOQUE}
+  with ${conteoDeAnios()}, ${POSTURA_BLOQUE}
   select a.bloque as "bloqueA",
          b.bloque as "bloqueB",
          count(*)::int as votaciones,
@@ -608,7 +582,7 @@ const COINCIDENCIA = `
 
 // Las votaciones de un par de bloques ($3, $4) con la postura de cada uno, para ver en cuáles coincidieron y en cuáles no.
 const VOTACIONES_DE_PAR = `
-  with ${votosDeAnios(`and ${BLOQUE} in ($3, $4)`)}, ${POSTURA_BLOQUE}
+  with ${conteoDeAnios("and c.bloque in ($3, $4)")}, ${POSTURA_BLOQUE}
   select v.acta_id as "actaId", v.fecha_hora as "fechaHora", v.titulo, v.resultado, a.voto as "votoA", b.voto as "votoB"
     from postura a
     join postura b on b.votacion_id = a.votacion_id and b.bloque = $4
@@ -620,7 +594,7 @@ const VOTACIONES_DE_PAR = `
 
 // Votaciones en que un bloque ($3) no votó todo junto (con 2 o más presentes), de la más partida a la menos.
 const PARTIDAS = `
-  with ${votosDeAnios(`and ${BLOQUE} = $3`)}, ${CONTEO_POR_BLOQUE}
+  with ${conteoDeAnios("and c.bloque = $3")}
   select v.acta_id as "actaId", v.fecha_hora as "fechaHora", v.titulo, v.resultado,
          c.afirmativos, c.negativos, c.abstenciones, c.ausencias
     from conteo c
@@ -632,12 +606,13 @@ const PARTIDAS = `
 
 // Por provincia: cuántos legisladores votaron con cada bloque en los años pedidos (alguien que cambió de bloque cuenta en los dos).
 const PROVINCIAS = `
-  with ${votosDeAnios()}
-  select coalesce(distrito, 'Sin provincia informada') as provincia,
+  select provincia,
          bloque,
          count(distinct legislador_id)::int as legisladores,
-         count(*)::int as votos
-    from votos
+         sum(votos)::int as votos
+    from integrante_bloque_anio
+   where camara = $1
+     and anio = any($2)
    group by 1, 2
    order by 1, 4 desc`;
 
@@ -712,7 +687,7 @@ export interface LegisladorDeAnios {
 
 // Quiénes votaron en los años pedidos, por nombre. La usan /api y las páginas (paginas.ts).
 export async function legisladoresDeAnios(camara: Camara, anios: number[]): Promise<LegisladorDeAnios[]> {
-  const { rows } = await pool.query<LegisladorDeAnios>(LEGISLADORES, [camara, anios]);
+  const { rows } = await pool.query<LegisladorDeAnios>(LEGISLADORES_DE_ANIOS, [camara, anios]);
   return rows;
 }
 
@@ -850,16 +825,15 @@ const BUSCAR_LEGISLADORES = `
      limit ${MAXIMO_LEGISLADORES + 1}
   )
   select c.id::int as id, c.camara, c.nombre,
-         count(*)::int as votaciones,
-         to_char(min(v.fecha_hora) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as "primeraVotacion",
-         to_char(max(v.fecha_hora) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as "ultimaVotacion",
-         (array_agg(${BLOQUE} order by v.fecha_hora desc))[1] as "ultimoBloque",
-         mode() within group (order by vo.distrito) as distrito
+         sum(p.votaciones)::int as votaciones,
+         to_char(min(p.primera) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as "primeraVotacion",
+         to_char(max(p.ultima) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as "ultimaVotacion",
+         ${ULTIMO_BLOQUE} as "ultimoBloque",
+         ${DISTRITO} as distrito
     from candidatos c
-    join voto vo on vo.legislador_id = c.id
-    join votacion v on v.id = vo.votacion_id
+    join presentismo_anio p on p.legislador_id = c.id
    group by c.id, c.camara, c.nombre
-   order by max(v.fecha_hora) desc, c.nombre`;
+   order by max(p.ultima) desc, c.nombre`;
 
 export interface LegisladorEncontrado {
   id: number;

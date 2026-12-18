@@ -14,11 +14,11 @@ interface Entrada {
 const ANIO_ARGENTINA = `extract(year from v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::int`;
 const DIA_ARGENTINA = (columna: string) => `to_char(${columna} at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD')`;
 
+// Años y legisladores salen de los resúmenes precalculados (migración 0010).
 const ANIOS_CON_VOTACIONES = `
-  select ${ANIO_ARGENTINA} as anio, ${DIA_ARGENTINA("max(v.fecha_hora)")} as "ultimoCambio"
-    from votacion v
-   where v.camara = $1
-   group by 1
+  select r.anio, ${DIA_ARGENTINA("r.ultima")} as "ultimoCambio"
+    from resumen_votaciones_anio r
+   where r.camara = $1
    order by 1`;
 
 const VOTACIONES_DEL_ANIO = `
@@ -29,10 +29,9 @@ const VOTACIONES_DEL_ANIO = `
    order by v.fecha_hora`;
 
 const LEGISLADORES = `
-  select l.id::int as id, l.nombre, ${DIA_ARGENTINA("max(v.fecha_hora)")} as "ultimoCambio"
+  select l.id::int as id, l.nombre, ${DIA_ARGENTINA("max(p.ultima)")} as "ultimoCambio"
     from legislador l
-    join voto vo on vo.legislador_id = l.id
-    join votacion v on v.id = vo.votacion_id
+    join presentismo_anio p on p.legislador_id = l.id
    where l.camara = $1
    group by l.id, l.nombre
    order by l.id`;

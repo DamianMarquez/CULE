@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 
+from resumenes import refrescar_resumenes
+
 ZONA_AR = ZoneInfo("America/Argentina/Buenos_Aires")
 CACHE = Path(__file__).parent / ".cache"
 USER_AGENT = {"User-Agent": "cule-ar-cargador"}
@@ -240,6 +242,7 @@ def cargar_anios(
         print(f"{anio}: ya estaba guardado el {progreso.guardado_el(anio)}, lo salteo (--rehacer para cargarlo igual)")
 
     conexion = None if args.sin_guardar else psycopg.connect(os.environ["DATABASE_URL"])
+    guardados = 0
     try:
         for anio in sorted(pedidos - hechos):
             votaciones = votaciones_del_anio(anio)
@@ -249,9 +252,12 @@ def cargar_anios(
                 continue
             borrados = guardar(conexion, camara, fuente, votaciones) if votaciones else 0
             progreso.anotar(anio, resumen)
+            guardados += 1
             print(f"  guardado: {resumen}. Legisladores sin votos borrados: {borrados}", flush=True)
         if conexion is not None and al_terminar is not None:
             print(al_terminar(conexion))
+        if conexion is not None and guardados > 0:
+            refrescar_resumenes(conexion)
     finally:
         if conexion is not None:
             conexion.close()

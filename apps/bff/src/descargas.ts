@@ -299,9 +299,9 @@ export interface ConjuntoEnCatalogo extends Omit<Conjunto, "filas"> {
 }
 
 const ANIOS_POR_CAMARA = `
-  select v.camara::text as camara, array_agg(distinct ${ANIO_ARGENTINA} order by ${ANIO_ARGENTINA}) as anios
-    from votacion v
-   group by v.camara`;
+  select camara::text as camara, array_agg(anio order by anio) as anios
+    from resumen_votaciones_anio
+   group by camara`;
 
 const SEIS_HORAS = 6 * 60 * 60 * 1000;
 let catalogo: { conjuntos: ConjuntoEnCatalogo[]; vence: number } | null = null;
