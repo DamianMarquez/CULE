@@ -1,0 +1,16 @@
+{
+  "serie": "¿Sabías que?",
+  "fuente": "InfoLEG (Ministerio de Justicia)",
+  "link": "cule.ar/ley/26994",
+  "fecha": "2026-12-18",
+  "placas": [
+    { "cifra": "9", "titulo": "artículos tiene la ley que aprobó el Código Civil y Comercial." },
+    { "titulo": "El Código tiene 2.671 artículos.", "texto": "La Ley 26.994 lo aprueba como anexo. Sus artículos propios, los que escribió el Congreso en la ley, son 9." },
+    { "titulo": "¿Por qué importa?", "texto": "En Cule.ar contamos los artículos propios de cada ley, sin anexos ni el «Comuníquese al Poder Ejecutivo». Así se pueden comparar leyes entre sí." }
+  ],
+  "textos": {
+    "instagram": "El Código Civil y Comercial tiene 2.671 artículos, pero la ley que lo aprobó (26.994) tiene 9 propios: el Código va como anexo. Por eso en Cule.ar contamos artículos propios.\n\nLink en la bio.",
+    "tiktok": "¿Cuántos artículos tiene la ley del Código Civil? Menos de los que pensás. #congreso #leyes #argentina",
+    "x": "El Código Civil y Comercial tiene 2.671 artículos, pero la ley que lo aprobó (26.994) tiene 9 propios: el Código va como anexo. Por eso contamos artículos propios."
+  }
+}

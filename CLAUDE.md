@@ -52,3 +52,7 @@ Aclaración en pantalla: el Congreso también hace control, debate y otras tarea
 ## Convenciones
 - Código limpio, sin código sin uso, evitar exports genéricos, máxima reutilización.
 - Siempre mostrar la fuente de cada dato.
+
+## Marca y redes
+- Guía de marca, logo y generador de placas para Instagram, TikTok y X en `marca/` (empezar por `marca/README.md`).
+- Para armar un posteo, usar la skill `posteo-redes` (`.claude/skills/posteo-redes`).
