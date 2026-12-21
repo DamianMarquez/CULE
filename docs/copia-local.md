@@ -28,6 +28,10 @@ Conexión desde tu Mac:
 | Usuario / contraseña | `cule` / `cule` |
 | URL | `postgresql://cule:cule@localhost:5432/cule` |
 
+También levanta **pgAdmin** en <http://localhost:5050>, sin usuario propio, con el servidor
+"Cule.ar local" ya cargado. La primera vez que lo abrís te pide la contraseña de la base: `cule`
+(tildá "Guardar contraseña" para no tener que ponerla de nuevo).
+
 Los datos quedan en un volumen de Docker y sobreviven a `docker compose down` y a reiniciar la Mac.
 
 Las migraciones se aplican **solo cuando el volumen está vacío**. Si después se suma una migración nueva,
@@ -89,4 +93,4 @@ DATABASE_URL="postgresql://..." scripts/actualizar_copia_local.sh
   (Settings > Infrastructure en el panel), y `docker compose down -v && docker compose up -d`.
 - **`database "cule" is being accessed by other users`**: cerrá lo que esté conectado a la copia (un `psql`,
   un cliente gráfico, el generador de placas) y volvé a correrlo.
-- **`port is already allocated`** al levantar el compose: el puerto 5432 está ocupado (ver arriba).
+- **`port is already allocated`** al levantar el compose: el puerto 5432 (o el 5050 de pgAdmin) está ocupado (ver arriba).
