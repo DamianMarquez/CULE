@@ -1,0 +1,20 @@
+# Postgres local para Cule.ar: crea la base "cule" con todas las tablas de supabase/migrations.
+# Uso y detalle en docs/copia-local.md.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: cule
+      POSTGRES_USER: cule
+      POSTGRES_PASSWORD: cule
+      PGUSER: cule # para psql, pg_dump y compañía dentro del contenedor
+    ports:
+      - "5432:5432"
+    volumes:
+      - datos:/var/lib/postgresql/data
+      - ./supabase/local/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - ./supabase/migrations:/migraciones:ro
+      - ./scripts:/scripts:ro
+
+volumes:
+  datos:

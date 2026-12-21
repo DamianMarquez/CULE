@@ -2,4 +2,4 @@
 
 ## Documentación
 
-- [Copia local de la base](docs/copia-local.md): copiar los datos de Supabase a un Postgres local con `scripts/actualizar_copia_local.sh`.
+- [Postgres local y copia de la base](docs/copia-local.md): levantar un Postgres con las tablas (`docker compose up -d`) y copiarle los datos de Supabase con `scripts/actualizar_copia_local.sh`.

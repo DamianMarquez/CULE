@@ -4,7 +4,10 @@
 # (por ejemplo, armar publicaciones para redes). Detalle en docs/copia-local.md.
 #
 # Uso (desde la raíz del repo):
-#   DATABASE_URL="postgresql://..." scripts/actualizar_copia_local.sh
+#   con el Postgres de docker-compose.yml:
+#     docker compose exec -e DATABASE_URL="postgresql://..." postgres /scripts/actualizar_copia_local.sh
+#   contra otro Postgres local:
+#     DATABASE_URL="postgresql://..." scripts/actualizar_copia_local.sh
 #
 # Variables:
 #   DATABASE_URL     origen: la misma URL de Supabase (Session pooler) que usan los scripts de carga.
