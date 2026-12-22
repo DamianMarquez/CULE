@@ -11,7 +11,7 @@
 #
 # Variables:
 #   DATABASE_URL     origen: la misma URL de Supabase (Session pooler) que usan los scripts de carga.
-#   COPIA_LOCAL_DB   nombre de la base local (por defecto: cule). Se borra y se vuelve a crear.
+#   COPIA_LOCAL_DB   nombre de la base local (por defecto: cule). Se reemplaza su esquema public.
 #   PGHOST, PGPORT, PGUSER, PGPASSWORD   cómo llegar al Postgres local, si no es el de siempre.
 set -euo pipefail
 
@@ -46,11 +46,14 @@ echo "Bajando la base de Supabase (Postgres $mayor_servidor)..."
 pg_dump "$DATABASE_URL" --schema=public --no-owner --no-privileges \
   --exclude-table-data=public.contacto --format=custom --file="$archivo"
 
-echo "Recreando la base local \"$COPIA_LOCAL_DB\"..."
-dropdb --if-exists "$COPIA_LOCAL_DB"
-createdb "$COPIA_LOCAL_DB"
-# El dump trae su propio "create schema public": se saca el que viene en la base nueva.
-psql -q -d "$COPIA_LOCAL_DB" -c 'drop schema public'
+# Se reemplaza solo el esquema public: lo que viva en otros esquemas de la base local (como "tramite", el recorrido
+# de los proyectos, que todavía no está en Supabase) queda como estaba.
+echo "Reemplazando el esquema public de la base local \"$COPIA_LOCAL_DB\"..."
+if [[ -z "$(psql -d postgres -tAc "select 1 from pg_database where datname = '$COPIA_LOCAL_DB'")" ]]; then
+  createdb "$COPIA_LOCAL_DB"
+fi
+# El dump trae su propio "create schema public": se borra el que hay.
+psql -q -d "$COPIA_LOCAL_DB" -c 'set client_min_messages = warning' -c 'drop schema if exists public cascade'
 pg_restore --dbname="$COPIA_LOCAL_DB" --no-owner --no-privileges --exit-on-error "$archivo"
 
 echo "Listo. Filas por tabla en la copia local:"
