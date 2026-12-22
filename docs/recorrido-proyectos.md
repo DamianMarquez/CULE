@@ -53,9 +53,18 @@ Lo que hay que saber de la fuente:
 ## Senado
 
 ```bash
+python apps/ingesta/cargar_tramite_senado.py --anios 2024      # un año solo (para ir año por año)
 python apps/ingesta/cargar_tramite_senado.py --desde 2024      # listado y fichas de 2024 a hoy
 python apps/ingesta/cargar_tramite_senado.py --max-fichas 300  # para ir de a partes
+python apps/ingesta/cargar_tramite_senado.py --estado          # qué hay y qué falta por año, sin bajar nada
 ```
+
+Mientras corre muestra cada mes del listado (y cada página cuando un mes tiene más de 100 expedientes) y cada ficha
+con su número, cuántas van, cuántas faltan y el tiempo estimado. Para guardarlo además en un archivo:
+`python apps/ingesta/cargar_tramite_senado.py --anios 2024 | tee senado-2024.log`.
+
+`--estado` muestra una tabla por año: meses del listado ya bajados, expedientes guardados, cuántos son proyectos de ley,
+cuántas fichas hay y cuántas faltan.
 
 Dos pasos:
 

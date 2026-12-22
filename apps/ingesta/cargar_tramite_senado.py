@@ -26,6 +26,9 @@ Uso (con el Postgres local andando: docker compose up -d):
   python apps/ingesta/cargar_tramite_senado.py --tipos PL PD        # fichas de ley y de declaración
   python apps/ingesta/cargar_tramite_senado.py --sin-fichas         # solo el listado
   python apps/ingesta/cargar_tramite_senado.py --rehacer            # vuelve a pedir listados y fichas ya guardados
+  python apps/ingesta/cargar_tramite_senado.py --estado             # qué hay y qué falta por año, sin bajar nada
+
+Mientras corre muestra cada mes del listado y cada ficha, con cuántas van, cuántas faltan y el tiempo estimado.
 
 Va a TRAMITE_DATABASE_URL, que por defecto es el Postgres local (postgresql://cule:cule@localhost:5432/cule).
 """
@@ -35,8 +38,10 @@ import calendar
 import json
 import re
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import date
+from pathlib import Path
 
 import psycopg
 import requests
@@ -95,6 +100,11 @@ class Ficha:
     giros: list[tuple[int, str, date | None, date | None]] = field(default_factory=list)
     resoluciones: list[tuple[str | None, date | None, str | None, str | None, str | None]] = field(default_factory=list)
     ordenes_del_dia: list[tuple[int, int, date | None, str | None]] = field(default_factory=list)
+
+
+def duracion(segundos: float) -> str:
+    minutos = round(segundos / 60)
+    return f"{minutos // 60} h {minutos % 60} min" if minutos >= 60 else f"{minutos} min"
 
 
 def anio_completo(dos_cifras: str) -> int:
@@ -203,11 +213,17 @@ def leer_listado(pagina: str) -> tuple[list[Expediente], str | None]:
     return expedientes, siguiente[1] if siguiente else None
 
 
+def cache_del_mes(anio: int, mes: int) -> Path:
+    return CACHE_TRAMITE / f"listado-{anio}-{mes:02d}.json"
+
+
 def listado_del_mes(sesion: requests.Session, anio: int, mes: int, rehacer: bool) -> list[Expediente]:
     """Todos los expedientes que entraron por Mesa de Entradas ese mes. Los meses cerrados quedan en la caché."""
-    archivo = CACHE_TRAMITE / f"listado-{anio}-{mes:02d}.json"
+    archivo = cache_del_mes(anio, mes)
     if archivo.exists() and not rehacer:
-        return [Expediente(**e) for e in json.loads(archivo.read_text(encoding="utf-8"))]
+        expedientes = [Expediente(**e) for e in json.loads(archivo.read_text(encoding="utf-8"))]
+        print(f"  {anio}-{mes:02d}: {len(expedientes)} expedientes (ya estaba bajado)", flush=True)
+        return expedientes
 
     portada = pedir(sesion, BUSQUEDA, None, False)
     token = re.search(r'name="busqueda_proyectos\[_token\]"[^>]*value="([^"]+)"', portada)
@@ -221,9 +237,13 @@ def listado_del_mes(sesion: requests.Session, anio: int, mes: int, rehacer: bool
     pedir(sesion, LISTADO, None, False, datos)
     # El sitio recuerda la búsqueda y la cantidad por página en la sesión: se pide de a 100 y se siguen las páginas.
     expedientes, siguiente = leer_listado(pedir(sesion, f"{LISTADO}?cantRegistros=100", None, False))
+    paginas = 1
     while siguiente:
+        print(f"  {anio}-{mes:02d}: página {paginas + 1} del listado...", flush=True)
         mas, siguiente = leer_listado(pedir(sesion, siguiente, None, False))
         expedientes += mas
+        paginas += 1
+    print(f"  {anio}-{mes:02d}: {len(expedientes)} expedientes ({paginas} páginas)", flush=True)
 
     if date(anio, mes, ultimo) < date.today():
         archivo.parent.mkdir(parents=True, exist_ok=True)
@@ -308,6 +328,33 @@ def fichas_pendientes(conexion: psycopg.Connection, anios: list[int], tipos: lis
     ).fetchall()
 
 
+def mostrar_estado(conexion: psycopg.Connection, anios: list[int] | None, tipos: list[str], dias_refresco: int) -> None:
+    """Por año (de Mesa de Entradas): meses del listado ya cerrados en la caché, expedientes guardados, cuántos son de
+    los tipos con ficha, cuántas fichas hay y cuántas faltan o toca refrescar."""
+    filas = conexion.execute(
+        """
+        select coalesce(extract(year from fecha_mesa_entradas)::int, anio) as a, count(*),
+               count(*) filter (where tipo = any(%(tipos)s)),
+               count(*) filter (where tipo = any(%(tipos)s) and ficha_bajada_en is not null)
+          from tramite.expediente_senado
+         where %(anios)s::int[] is null or coalesce(extract(year from fecha_mesa_entradas)::int, anio) = any(%(anios)s)
+         group by 1 order by 1
+        """,
+        {"anios": anios, "tipos": tipos},
+    ).fetchall()
+    hoy = date.today()
+    tipos_texto = "/".join(tipos)
+    print(f"{'Año':<6}{'Listado':>14}{'Expedientes':>13}{tipos_texto:>8}{'Fichas':>9}{'Faltan':>9}")
+    for anio in sorted({f[0] for f in filas} | set(anios or [])):
+        _, expedientes, con_ficha, bajadas = next((f for f in filas if f[0] == anio), (anio, 0, 0, 0))
+        meses = 12 if anio < hoy.year else hoy.month
+        cerrados = sum(cache_del_mes(anio, mes).exists() for mes in range(1, meses + 1))
+        faltan = len(fichas_pendientes(conexion, [anio], tipos, dias_refresco, False))
+        print(f"{anio:<6}{f'{cerrados}/{meses} meses':>14}{expedientes:>13}{con_ficha:>8}{bajadas:>9}{faltan:>9}")
+    print("Listado: meses cerrados ya bajados (el mes en curso se pide siempre).\n"
+          f"Faltan: fichas nunca bajadas más las de proyectos vivos bajadas hace más de {dias_refresco} días.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     anios = parser.add_mutually_exclusive_group()
@@ -319,13 +366,20 @@ def main() -> None:
     parser.add_argument("--dias-refresco", type=int, default=7,
                         help="volver a pedir la ficha de un proyecto vivo si pasaron estos días (por defecto 7)")
     parser.add_argument("--rehacer", action="store_true", help="volver a pedir listados y fichas ya guardados")
+    parser.add_argument("--estado", action="store_true",
+                        help="mostrar qué hay y qué falta por año (todos, o los de --anios/--desde) sin bajar nada")
     args = parser.parse_args()
 
     hoy = date.today()
     pedidos = list(range(args.desde, hoy.year + 1)) if args.desde else sorted(args.anios or [hoy.year])
+    if args.estado:
+        with conectar() as conexion:
+            mostrar_estado(conexion, pedidos if args.desde or args.anios else None, args.tipos, args.dias_refresco)
+        return
     with conectar() as conexion, requests.Session() as sesion:
         try:
             for anio in pedidos:
+                print(f"{anio}: listado de expedientes, mes por mes", flush=True)
                 total = 0
                 for mes in range(1, 13 if anio < hoy.year else hoy.month + 1):
                     expedientes = listado_del_mes(sesion, anio, mes, args.rehacer)
@@ -344,16 +398,20 @@ def main() -> None:
             if args.max_fichas is not None:
                 pendientes = pendientes[:args.max_fichas]
             print(f"Bajando {len(pendientes)} fichas ({', '.join(args.tipos)})...", flush=True)
+            inicio = time.monotonic()
             for i, (origen, num, anio, tipo) in enumerate(pendientes, 1):
                 ruta = f"/parlamentario/comisiones/verExp/{num}.{anio % 100:02d}/{origen}/{tipo}"
+                expediente = f"{tipo} {num}/{anio % 100:02d} ({origen})"
                 try:
                     ficha = leer_ficha(pedir(sesion, ruta, None, False))
                 except ValueError as error:
-                    print(f"  {ruta}: {error}; la salteo", flush=True)
+                    print(f"  [{i}/{len(pendientes)}] {expediente}: {error}; la salteo", flush=True)
                     continue
                 guardar_ficha(conexion, (origen, num, anio, tipo), ficha)
-                if i % 50 == 0:
-                    print(f"  {i}/{len(pendientes)}", flush=True)
+                restante = (time.monotonic() - inicio) / i * (len(pendientes) - i)
+                print(f"  [{i}/{len(pendientes)}] {expediente}: {len(ficha.giros)} giros"
+                      f"{f', ley {ficha.ley_numero}' if ficha.ley_numero else ''} · faltan {duracion(restante)}",
+                      flush=True)
             with conexion.cursor() as cur:
                 bajadas = cur.execute(
                     "select count(*) from tramite.expediente_senado where ficha_bajada_en is not null"
