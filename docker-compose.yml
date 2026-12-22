@@ -1,0 +1,39 @@
+# Postgres local para Cule.ar: crea la base "cule" con todas las tablas de supabase/migrations,
+# y pgAdmin en http://localhost:5050 con ese servidor ya cargado.
+# Uso y detalle en docs/copia-local.md.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: cule
+      POSTGRES_USER: cule
+      POSTGRES_PASSWORD: cule
+      PGUSER: cule # para psql, pg_dump y compañía dentro del contenedor
+    ports:
+      - "5432:5432"
+    volumes:
+      - datos:/var/lib/postgresql/data
+      - ./supabase/local/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - ./supabase/migrations:/migraciones:ro
+      - ./scripts:/scripts:ro
+
+  pgadmin:
+    image: dpage/pgadmin4:9
+    environment:
+      # Modo escritorio: sin login propio de pgAdmin (solo escucha en localhost).
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+      PGADMIN_DEFAULT_EMAIL: cule@cule.ar # la imagen lo exige aunque no se use
+      PGADMIN_DEFAULT_PASSWORD: cule
+      PGADMIN_LISTEN_ADDRESS: 0.0.0.0
+    ports:
+      - "127.0.0.1:5050:80"
+    volumes:
+      - pgadmin:/var/lib/pgadmin
+      - ./supabase/local/pgadmin-servers.json:/pgadmin4/servers.json:ro
+    depends_on:
+      - postgres
+
+volumes:
+  datos:
+  pgadmin:
