@@ -16,6 +16,9 @@ MESES = {
     "enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6,
     "julio": 7, "agosto": 8, "septiembre": 9, "setiembre": 9, "octubre": 10, "noviembre": 11, "diciembre": 12,
 }
+# Celdas de tabla hasta la próxima celda o fin de fila: los sitios de las cámaras dejan celdas y filas sin cerrar.
+CELDA = re.compile(r"<td[^>]*>(.*?)(?=<td|</tr|<tr|</tbody|$)", re.S | re.I)
+FILA = re.compile(r"<tr[^>]*>", re.I)
 EXPEDIENTE = re.compile(r"\b(\d{1,4})-([A-Z]{1,4})-(\d{2}(?:\d{2})?)\b")
 
 

@@ -42,17 +42,22 @@ import psycopg
 import requests
 
 from senado_web import SITIO, CorteDelSitio, pedir
-from tramite_comun import anotar_carga, conectar, fecha_dia_mes_anio, numero, texto_plano
+from tramite_comun import (
+    CELDA,
+    FILA,
+    anotar_carga,
+    conectar,
+    fecha_dia_mes_anio,
+    numero,
+    texto_plano,
+)
 from votaciones_comun import CACHE
 
 CACHE_TRAMITE = CACHE / "senado_tramite"
 BUSQUEDA = "/parlamentario/parlamentaria/"
 LISTADO = "/parlamentario/parlamentaria/fechaMesa"
 FICHA = re.compile(r"/parlamentario/comisiones/verExp/(\d+)\.(\d{2})/([A-Z0-9]+)/([A-Z0-9]+)")
-# Celdas de tabla hasta la próxima celda o fin de fila: el sitio deja celdas sin cerrar.
 ENCABEZADO = re.compile(r"<th(?:\s[^>]*)?>(.*?)(?=<th|</tr|</thead|$)", re.S | re.I)
-CELDA = re.compile(r"<td[^>]*>(.*?)(?=<td|</tr|$)", re.S | re.I)
-FILA = re.compile(r"<tr[^>]*>", re.I)
 
 
 @dataclass

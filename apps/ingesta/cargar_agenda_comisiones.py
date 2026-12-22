@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from datetime import date, time
 from urllib.parse import urljoin
 
+import psycopg
 import requests
 
 from cargar_mandatos import bajar
@@ -34,14 +35,17 @@ from tramite_comun import (
     anotar_carga,
     conectar,
     expedientes_nombrados,
+    fecha_dia_mes_anio,
     fecha_en_palabras,
     ordenes_del_dia_nombradas,
     texto_plano,
 )
+from votaciones_comun import clave
 
 AGENDA_DIPUTADOS = "https://www.hcdn.gob.ar/comisiones/agenda/"
 AGENDA_SENADO = "/parlamentario/comisiones/?active=agenda"
-LINK_COMISION = re.compile(r'<a href="[^"]*(?:permanentes|especiales)[^"]*"[^>]*>(.*?)</a>', re.S)
+# Cada comisión de la reunión es un link en negrita a su página; la citación es un link sin negrita.
+LINK_COMISION = re.compile(r'<a href="[^"]*"[^>]*>\s*<strong>(.*?)</strong>\s*</a>', re.S)
 SIN_REUNIONES_SENADO = "No hay reuniones comunicadas"
 
 
@@ -69,23 +73,38 @@ def hora(texto: str) -> time | None:
 
 
 def leer_agenda_diputados(pagina: str) -> list[Reunion]:
-    """La tabla #agendaComisiones: un encabezado por día y una fila por reunión (hora y sala | comisión, temario y
-    citación). El id de cada reunión está en un comentario: reunion.html?reun=1429&prosecretaria=comisiones."""
+    """La agenda es la tabla #agendaComisiones (ver leer_reuniones_diputados)."""
     tabla = re.search(r'<table id="agendaComisiones".*?</table>', pagina, re.S)
     if not tabla:
         raise ValueError("Diputados: la agenda no tiene el formato esperado (falta la tabla agendaComisiones)")
+    return leer_reuniones_diputados(tabla[0], AGENDA_DIPUTADOS)
+
+
+def leer_reuniones_diputados(tabla: str, url: str) -> list[Reunion]:
+    """Una tabla de reuniones de Diputados, como la de la agenda o la del historial de cada comisión: un encabezado por
+    día ('martes 22 de diciembre del 2026' o 'REUNIONES DEL DIA 21/12/2026') y una fila por reunión (hora y sala |
+    comisiones, temario y citación). El id de la reunión está en un comentario (reunion.html?reun=1429&prosecretaria=
+    comisiones) o en la ruta del PDF de la citación (/comisiones/reuniones/1429/archivo/...), que es el mismo número."""
     reuniones, dia = [], None
-    for encabezado, fila in re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>|<tr[^>]*>\s*(<td.*?)</tr>", tabla[0], re.S):
+    for encabezado, fila in re.findall(r"<th(?:\s[^>]*)?>(.*?)</th>|<tr[^>]*>\s*(<td.*?)</tr>", tabla, re.S):
         if encabezado:
-            dia = fecha_en_palabras(texto_plano(encabezado))
+            texto = texto_plano(encabezado)
+            dia = fecha_en_palabras(texto) or fecha_dia_mes_anio(texto)
             continue
         celdas = re.findall(r"<td[^>]*>(.*?)</td>", fila, re.S)
-        reun = re.search(r"reun=(\d+)&(?:amp;)?prosecretaria=(\w+)", fila)
-        if dia is None or len(celdas) != 2 or not reun:
+        if dia is None or len(celdas) != 2:
             continue
         cuando, que = celdas
         lineas_cuando = texto_plano(cuando).split("\n")
         lugar = "\n".join(lineas_cuando[1:]) or None
+        reun = re.search(r"reun=(\d+)&(?:amp;)?prosecretaria=(\w+)", fila)
+        archivo = re.search(r"/comisiones/reuniones/(\d+)/archivo/", fila)
+        if reun:
+            id_fuente = f"{reun[2]}-{reun[1]}"
+        elif archivo:
+            id_fuente = f"comisiones-{archivo[1]}"
+        else:  # sin citación publicada: se identifica por día, hora y sala
+            id_fuente = f"sin-id-{dia.isoformat()}-{lineas_cuando[0]}-{clave(lugar or '')}"
         # Comisiones: los links en negrita a sus páginas; si no hay, el título de la reunión (<h5>).
         comisiones = [texto_plano(c) for c in LINK_COMISION.findall(que)]
         h5 = texto_plano(re.search(r"<h5>(.*?)</h5>", re.sub(r"<!--.*?-->", "", que, flags=re.S), re.S)[1]
@@ -96,9 +115,9 @@ def leer_agenda_diputados(pagina: str) -> list[Reunion]:
         temario = re.sub(r"<!--.*?-->|<h5>.*?</h5>|<a [^>]*>[^<]*</a>|<strong>\s*REUNIÓN CONJUNTA\s*</strong>", "",
                          LINK_COMISION.sub("", que), flags=re.S)
         reuniones.append(Reunion(
-            "diputados", f"{reun[2]}-{reun[1]}", dia, hora(lineas_cuando[0]), lugar,
+            "diputados", id_fuente, dia, hora(lineas_cuando[0]), lugar,
             "SUSPENDIDA" in (lugar or "").upper(), titulo or "(sin título)", texto_plano(temario) or None,
-            html.unescape(urljoin(AGENDA_DIPUTADOS, citacion[1])) if citacion else None,
+            html.unescape(urljoin(url, citacion[1])) if citacion else None,
         ))
     return reuniones
 
@@ -162,22 +181,27 @@ def main() -> None:
         sys.exit("\n".join(fallas))
 
 
+def guardar_reuniones(cur: psycopg.Cursor, reuniones: list[Reunion]) -> None:
+    """Una reunión ya guardada se actualiza (temario, suspensión) y queda cuándo se vio por última vez."""
+    cur.executemany(
+        """
+        insert into tramite.reunion_comision (camara, id_fuente, fecha, hora, lugar, suspendida, titulo,
+                                              temario, citacion_url, expedientes, ordenes_del_dia)
+        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        on conflict (camara, id_fuente) do update set
+          fecha = excluded.fecha, hora = excluded.hora, lugar = excluded.lugar,
+          suspendida = excluded.suspendida, titulo = excluded.titulo, temario = excluded.temario,
+          citacion_url = excluded.citacion_url, expedientes = excluded.expedientes,
+          ordenes_del_dia = excluded.ordenes_del_dia, visto_ultimo = now()
+        """,
+        [r.fila() for r in reuniones],
+    )
+
+
 def guardar(agendas: list[tuple[str, str, str, list[Reunion]]]) -> None:
     with conectar() as conexion, conexion.cursor() as cur:
         for fuente, nombre, url, reuniones in agendas:
-            cur.executemany(
-                """
-                insert into tramite.reunion_comision (camara, id_fuente, fecha, hora, lugar, suspendida, titulo,
-                                                      temario, citacion_url, expedientes, ordenes_del_dia)
-                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                on conflict (camara, id_fuente) do update set
-                  fecha = excluded.fecha, hora = excluded.hora, lugar = excluded.lugar,
-                  suspendida = excluded.suspendida, titulo = excluded.titulo, temario = excluded.temario,
-                  citacion_url = excluded.citacion_url, expedientes = excluded.expedientes,
-                  ordenes_del_dia = excluded.ordenes_del_dia, visto_ultimo = now()
-                """,
-                [r.fila() for r in reuniones],
-            )
+            guardar_reuniones(cur, reuniones)
             anotar_carga(cur, fuente, nombre, url, len(reuniones))
     print("Guardado en tramite.reunion_comision.")
 

@@ -1,7 +1,8 @@
 # Recorrido de los proyectos y agenda de comisiones
 
-Tres cargas que llenan el esquema `tramite` del Postgres local con el camino de cada proyecto (presentación, giros a
-comisión, dictamen, recinto, sanción, Poder Ejecutivo) y con lo que se trata en comisión cada semana. Por ahora todo
+Cuatro cargas que llenan el esquema `tramite` del Postgres local con el camino de cada proyecto (presentación, giros a
+comisión, dictamen, recinto, sanción, Poder Ejecutivo), con lo que se trata en comisión cada semana y con lo que
+vio cada comisión de Diputados en cada reunión desde 2006. Por ahora todo
 queda en el Postgres local: qué se sube a Supabase se decide después.
 
 | Script | Qué carga | Fuente | Tarda |
@@ -9,17 +10,20 @@ queda en el Postgres local: qué se sube a Supabase se decide después.
 | `cargar_tramite_diputados.py` | Proyectos desde 2008, giros, dictámenes, movimientos, resultados y períodos | Datos abiertos HCDN (CSV) | Un par de minutos |
 | `cargar_tramite_senado.py` | Expedientes del Senado y la ficha de cada proyecto de ley (giros con fechas, Órdenes del Día, sanción, ley, promulgación) | Sitio del Senado (páginas) | Minutos por año la primera vez (una página por proyecto, con pausa) |
 | `cargar_agenda_comisiones.py` | Reuniones de comisión anunciadas y sesiones citadas, con temario | Agendas de Diputados y del Senado | Segundos |
+| `cargar_comisiones_diputados.py` | Partes de reunión de cada comisión de Diputados desde 2006 (qué proyectos vio y dictaminó, invitados, Órdenes del Día) y sus citaciones | Páginas de cada comisión en hcdn.gob.ar | Horas la primera vez (decenas de miles de páginas, retomable); después, minutos |
 
-Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrations/0011_tramite.sql), con un
-comentario por columna. Cada carga anota en `tramite.carga` de dónde bajó los datos y cuándo.
+Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrations/0011_tramite.sql) y
+[`0012_partes_comision.sql`](../supabase/migrations/0012_partes_comision.sql), con un comentario por columna. Cada carga anota en `tramite.carga` de dónde bajó los datos y cuándo.
 
 ## Antes de empezar
 
 1. El Postgres local andando ([copia-local.md](copia-local.md)): `docker compose up -d` desde la raíz del repo.
-2. Si la base local ya existía antes de esta migración, sumale el esquema `tramite` (no borra nada):
+2. Si la base local ya existía antes de estas migraciones, sumale el esquema `tramite` (no borra nada; la 0012 va
+   después de la 0011):
 
    ```bash
    docker compose exec postgres psql -d cule -f /migraciones/0011_tramite.sql
+   docker compose exec postgres psql -d cule -f /migraciones/0012_partes_comision.sql
    ```
 
 3. Las dependencias de Python de siempre: `pip install -r apps/ingesta/requirements.txt`.
@@ -85,6 +89,29 @@ del Día que nombra (`expedientes`, `ordenes_del_dia`), para unirlos con los pro
 - **Senado:** el formato se vio sin reuniones anunciadas. Si cuando haya reuniones no lo reconoce, el script lo dice
   (y guarda igual lo de Diputados): avisame y lo ajusto.
 
+## Historial de las comisiones de Diputados
+
+```bash
+python apps/ingesta/cargar_comisiones_diputados.py
+python apps/ingesta/cargar_comisiones_diputados.py --comisiones cpyhacienda --desde 2020   # para probar con una
+```
+
+Recorre las comisiones vigentes (permanentes y especiales; las que ya no existen no tienen página) y de cada una baja:
+
+- **Partes de reunión, desde 2006** (`tramite.parte_comision`): fecha, si fue conjunta y con quiénes, y "Varios"
+  (invitados, quiénes hablaron). Cada proyecto nombrado va a `parte_comision_proyecto` con su sección (iniciación de
+  estudio, continuación, competencia mixta o dictamen), giros, firmantes y, en los dictámenes, el resultado
+  ("Aprobado con modificaciones Dictamen de Mayoría..."). La tabla DICTAMEN del parte (Órdenes del Día que salieron,
+  con el PDF) va a `parte_comision_dictamen`. En una reunión conjunta cada comisión publica su propio parte, así que
+  el mismo encuentro aparece una vez por comisión.
+- **Citaciones** (`tramite.reunion_comision`, la misma tabla que la agenda y con el mismo id, así que no se
+  duplican): el sitio guarda las de los últimos años (Presupuesto llega a febrero de 2023).
+
+La primera vez son muchas páginas (Presupuesto tiene unos 70 partes por año): va de a una con pausa y guarda en
+`.cache/comisiones_diputados` las de años cerrados. Si se corta, volvé a correrlo y sigue desde donde quedó; cada año
+de cada comisión queda guardado apenas termina. Las corridas siguientes solo bajan el año en curso (y el anterior
+hasta marzo). Si una página no tiene el formato esperado, sigue con el resto y al final lista cuáles fallaron.
+
 ## Consultas útiles
 
 Proyectos de ley de Diputados por año, cuántos tuvieron dictamen:
@@ -116,6 +143,27 @@ select camara, fecha, hora, titulo, suspendida, expedientes, ordenes_del_dia, ci
   from tramite.reunion_comision
  where fecha between current_date and current_date + 7
  order by fecha, hora;
+```
+
+Qué comisiones vieron un proyecto y qué pasó en cada reunión:
+
+```sql
+select p.fecha, p.comision, p.conjunta, pr.seccion, pr.resultado
+  from tramite.parte_comision_proyecto pr
+  join tramite.parte_comision p using (comision, id_fuente)
+ where pr.expediente = '0036-PE-2016'
+ order by p.fecha;
+```
+
+Reuniones con dictamen por comisión y año:
+
+```sql
+select c.nombre, extract(year from p.fecha)::int as anio, count(distinct p.id_fuente) as reuniones,
+       count(distinct p.id_fuente) filter (where pr.seccion = 'dictamen') as con_dictamen
+  from tramite.parte_comision p
+  join tramite.comision_diputados c on c.slug = p.comision
+  left join tramite.parte_comision_proyecto pr using (comision, id_fuente)
+ group by 1, 2 order by 1, 2;
 ```
 
 ## Caducidad
