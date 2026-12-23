@@ -28,7 +28,7 @@ El año se cuenta en hora argentina. Cada año trae su lista `fuentes` (nombre, 
 
 ## Respuestas pregeneradas
 
-Los datos cambian solo cuando corre un script de carga, y cada uno marca la versión en la tabla `version_datos` (migración 0011). El BFF pregunta por esa versión a lo sumo cada 5 minutos (`src/pregenerado.ts`) y genera cada respuesta de `/api`, cada página, cada sitemap y cada archivo de `/datos` una sola vez por versión: queda en `apps/bff/pregenerado/{version}/` (fuera de git) y se lee del disco hasta la próxima carga, también después de reiniciar el proceso. Al cambiar la versión se borra la carpeta anterior. Si la base no responde, se sigue sirviendo lo último generado. Las búsquedas por texto no se guardan.
+Los datos cambian solo cuando corre un script de carga, y cada uno marca la versión en la tabla `version_datos` (migración 0013). El BFF pregunta por esa versión a lo sumo cada 5 minutos (`src/pregenerado.ts`) y genera cada respuesta de `/api`, cada página, cada sitemap y cada archivo de `/datos` una sola vez por versión: queda en `apps/bff/pregenerado/{version}/` (fuera de git) y se lee del disco hasta la próxima carga, también después de reiniciar el proceso. Al cambiar la versión se borra la carpeta anterior. Si la base no responde, se sigue sirviendo lo último generado. Las búsquedas por texto no se guardan.
 
 Las consultas de listados traen solo el id de la fuente de cada fila; las fuentes se leen una vez por versión (`src/fuentes.ts`).
 

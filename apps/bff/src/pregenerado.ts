@@ -1,4 +1,4 @@
-// Lo que muestra el sitio cambia solo cuando se cargan datos, y cada carga marca la versión en version_datos (migración 0011).
+// Lo que muestra el sitio cambia solo cuando se cargan datos, y cada carga marca la versión en version_datos (migración 0013).
 // Cada respuesta (API, páginas, sitemap, descargas) se genera una vez por versión y queda en disco: sobrevive a los reinicios
 // del proceso y no se le vuelve a pedir a Supabase hasta la próxima carga. Si la base no responde, se sigue sirviendo lo último
 // generado.

@@ -1,5 +1,5 @@
 """Después de cada carga: recalcula los resúmenes del tablero (supabase/migrations/0010_resumenes.sql) y marca que hay datos
-nuevos (0011_version_datos.sql), para que el sitio vuelva a generar lo que muestra.
+nuevos (0013_version_datos.sql), para que el sitio vuelva a generar lo que muestra.
 
 Los scripts de carga lo hacen solos al terminar. Correrlo a mano solo hace falta después de tocar datos desde el panel de
 Supabase:
