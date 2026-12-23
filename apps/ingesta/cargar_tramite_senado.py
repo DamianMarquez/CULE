@@ -216,11 +216,26 @@ def leer_listado(pagina: str) -> tuple[list[Expediente], str | None]:
     return expedientes, siguiente[1] if siguiente else None
 
 
+class SesionReiniciada(Exception):
+    """El cliente se reinició tras un corte y el sitio olvidó la búsqueda en curso."""
+
+
 def cache_del_mes(anio: int, mes: int) -> Path:
     return CACHE_TRAMITE / f"listado-{anio}-{mes:02d}.json"
 
 
 def listado_del_mes(sesion: requests.Session, anio: int, mes: int, rehacer: bool) -> list[Expediente]:
+    """Ver bajar_listado_del_mes. Si el Senado cortó en el medio y se reintentó con un cliente limpio, el sitio ya no
+    recuerda la búsqueda: se vuelve a hacer y se sigue desde la última página guardada."""
+    while True:
+        try:
+            return bajar_listado_del_mes(sesion, anio, mes, rehacer)
+        except SesionReiniciada:
+            print(f"  {anio}-{mes:02d}: rehago la búsqueda (cliente nuevo tras el corte)", flush=True)
+            rehacer = False  # lo ya guardado en esta corrida sirve
+
+
+def bajar_listado_del_mes(sesion: requests.Session, anio: int, mes: int, rehacer: bool) -> list[Expediente]:
     """Todos los expedientes que entraron por Mesa de Entradas ese mes. Los meses cerrados quedan en la caché.
 
     Mientras se baja un mes, cada página queda guardada aparte (listado-AAAA-MM-pN.json): si el Senado corta a mitad
@@ -249,7 +264,15 @@ def listado_del_mes(sesion: requests.Session, anio: int, mes: int, rehacer: bool
         print(f"  {anio}-{mes:02d}: {numero} páginas ya guardadas de una corrida anterior", flush=True)
 
     if numero == 0 or siguiente:
-        portada = pedir(sesion, BUSQUEDA, None, False)
+        reinicios = senado_web.reinicios
+
+        def pedir_en_busqueda(ruta: str, datos: dict | None = None) -> str:
+            pagina = pedir(sesion, ruta, None, False, datos)
+            if senado_web.reinicios != reinicios:
+                raise SesionReiniciada
+            return pagina
+
+        portada = pedir_en_busqueda(BUSQUEDA)
         token = re.search(r'name="busqueda_proyectos\[_token\]"[^>]*value="([^"]+)"', portada)
         if not token:
             raise ValueError("la búsqueda de proyectos no tiene el formato esperado (falta el token del formulario)")
@@ -258,10 +281,10 @@ def listado_del_mes(sesion: requests.Session, anio: int, mes: int, rehacer: bool
         for campo, dia in (("fechaDesdeMesa", 1), ("fechaHastaMesa", ultimo)):
             datos |= {f"busqueda_proyectos[{campo}][day]": str(dia), f"busqueda_proyectos[{campo}][month]": str(mes),
                       f"busqueda_proyectos[{campo}][year]": str(anio)}
-        pedir(sesion, LISTADO, None, False, datos)
+        pedir_en_busqueda(LISTADO, datos)
         # El sitio recuerda la búsqueda y la cantidad por página en la sesión: se pide de a 100 y se siguen las
         # páginas (la primera de la búsqueda, o la siguiente a la última guardada).
-        primera = pedir(sesion, f"{LISTADO}?cantRegistros=100", None, False)
+        primera = pedir_en_busqueda(f"{LISTADO}?cantRegistros=100")
         ruta = None
         if numero == 0:
             mas, ruta = leer_listado(primera)
@@ -271,7 +294,7 @@ def listado_del_mes(sesion: requests.Session, anio: int, mes: int, rehacer: bool
             ruta = siguiente
         while ruta:
             print(f"  {anio}-{mes:02d}: página {numero + 1} del listado...", flush=True)
-            mas, ruta = leer_listado(pedir(sesion, ruta, None, False))
+            mas, ruta = leer_listado(pedir_en_busqueda(ruta))
             expedientes += mas
             numero += 1
             guardar_pagina(anio, mes, numero, mas, ruta)

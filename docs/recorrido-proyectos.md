@@ -75,7 +75,8 @@ Dos pasos:
 
 **El corte del Senado:** el sitio bloquea un rato a quien le hace muchos pedidos seguidos (a veces con una página que
 dice "No pudimos procesar su solicitud", a veces cortando la conexión). El script pide de a uno con pausa (`--pausa`,
-2 segundos por defecto); si igual lo cortan, espera una hora (`--espera-corte`) y reintenta, **sin límite**, así que
+2 segundos por defecto); si igual lo cortan, espera una hora (`--espera-corte`) y reintenta como un cliente nuevo
+(sin las cookies que dejó el sitio ni las conexiones viejas), **sin límite**, así que
 se puede dejar corriendo solo hasta que termine. Cada corte queda anotado con la hora y, cuando vuelve a responder,
 cuántos minutos pasaron. Con `--reintentos 4` se detiene después de 4 cortes seguidos. Si lo frenás, sigue desde
 donde quedó (en el listado, desde la página siguiente a la última que bajó; en las fichas, con las que faltan). Para la carga

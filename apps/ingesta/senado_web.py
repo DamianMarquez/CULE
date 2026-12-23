@@ -2,8 +2,9 @@
 
 El sitio corta el acceso por seguridad si recibe muchos pedidos seguidos: responde 200 con una página propia que dice
 "No pudimos procesar su solicitud", o directamente corta la conexión o responde 403/429/5xx. Por eso se pide de a uno,
-con pausa, y si igual lo corta se espera y se reintenta. Cada carga puede cambiar la pausa, la espera y los reintentos
-(None = sin límite) asignando estas variables antes de pedir.
+con pausa, y si igual lo corta se espera y se reintenta como un cliente nuevo (sin cookies ni conexiones viejas).
+Cada carga puede cambiar la pausa, la espera y los reintentos (None = sin límite) asignando estas variables antes de
+pedir.
 """
 
 import re
@@ -23,6 +24,9 @@ PAUSA_SEGUNDOS = 2
 ESPERA_TRAS_CORTE_MINUTOS = 60
 REINTENTOS_TRAS_CORTE: int | None = 4
 ESTADOS_DE_CORTE = {403, 429, 500, 502, 503, 504}
+# Cuántas veces se arrancó con un cliente limpio después de un corte. Lo que depende de algo guardado en la sesión del
+# sitio (como la búsqueda de proyectos, que recuerda los filtros) lo mira para saber que tiene que rehacerlo.
+reinicios = 0
 AVISO_DE_CORTE = "No pudimos procesar su solicitud"
 
 
@@ -115,6 +119,7 @@ def pedir(
         print(f"  {datetime.now():%d/%m %H:%M} el Senado {motivo}; espero {ESPERA_TRAS_CORTE_MINUTOS} minutos y"
               f" reintento (intento {cortes})", flush=True)
         time.sleep(ESPERA_TRAS_CORTE_MINUTOS * 60)
+        reiniciar(sesion)
     if primer_corte:
         minutos = round((datetime.now() - primer_corte).total_seconds() / 60)
         print(f"  {datetime.now():%d/%m %H:%M} el Senado volvió a responder, {minutos} minutos después del corte",
@@ -123,6 +128,15 @@ def pedir(
         archivo.parent.mkdir(parents=True, exist_ok=True)
         archivo.write_text(respuesta.text, encoding="utf-8")
     return respuesta.text
+
+
+def reiniciar(sesion: requests.Session) -> None:
+    """Vuelve a empezar como un cliente nuevo: sin las cookies que dejó el sitio (las del firewall incluidas) y con
+    conexiones nuevas."""
+    global reinicios
+    sesion.cookies.clear()
+    sesion.close()  # cierra las conexiones abiertas; el próximo pedido abre otras
+    reinicios += 1
 
 
 def leer_fecha(texto: str) -> date | None:
