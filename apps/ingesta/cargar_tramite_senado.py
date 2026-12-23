@@ -8,7 +8,8 @@ Fuente (oficial): sitio del Senado, www.senado.gob.ar. No hay CSV ni API: se lee
      entrada, giros a cada comisión con fecha de ingreso y egreso, dictamen, Órdenes del Día, sanción, número de ley,
      promulgación o veto y Boletín Oficial. Por defecto solo de los proyectos de ley (tipo PL).
 
-Las fichas se guardan de a una: si se corta, la próxima corrida sigue con las que faltan. Una ficha ya bajada se vuelve
+Las páginas del listado y las fichas se guardan de a una: si se corta, la próxima corrida sigue desde la página
+siguiente a la última guardada y con las fichas que faltan. Una ficha ya bajada se vuelve
 a pedir solo si el proyecto sigue vivo (sin ley ni archivo, de los últimos 3 años) y pasaron --dias-refresco días.
 
 El sitio corta el acceso por seguridad si recibe muchos pedidos seguidos: se pide de a uno, con 2 segundos de pausa,
@@ -218,37 +219,75 @@ def cache_del_mes(anio: int, mes: int) -> Path:
 
 
 def listado_del_mes(sesion: requests.Session, anio: int, mes: int, rehacer: bool) -> list[Expediente]:
-    """Todos los expedientes que entraron por Mesa de Entradas ese mes. Los meses cerrados quedan en la caché."""
+    """Todos los expedientes que entraron por Mesa de Entradas ese mes. Los meses cerrados quedan en la caché.
+
+    Mientras se baja un mes, cada página queda guardada aparte (listado-AAAA-MM-pN.json): si el Senado corta a mitad
+    de camino, la próxima corrida retoma desde la página siguiente a la última guardada."""
     archivo = cache_del_mes(anio, mes)
     if archivo.exists() and not rehacer:
         expedientes = [Expediente(**e) for e in json.loads(archivo.read_text(encoding="utf-8"))]
         print(f"  {anio}-{mes:02d}: {len(expedientes)} expedientes (ya estaba bajado)", flush=True)
         return expedientes
+    paginas_guardadas = sorted(CACHE_TRAMITE.glob(f"listado-{anio}-{mes:02d}-p*.json"),
+                               key=lambda a: int(a.stem.rsplit("-p", 1)[1]))
+    if rehacer:
+        for pagina in paginas_guardadas:
+            pagina.unlink()
+        paginas_guardadas = []
 
-    portada = pedir(sesion, BUSQUEDA, None, False)
-    token = re.search(r'name="busqueda_proyectos\[_token\]"[^>]*value="([^"]+)"', portada)
-    if not token:
-        raise ValueError("la búsqueda de proyectos no tiene el formato esperado (falta el token del formulario)")
-    ultimo = calendar.monthrange(anio, mes)[1]
-    datos = {"busqueda_proyectos[_token]": token[1]}
-    for campo, dia in (("fechaDesdeMesa", 1), ("fechaHastaMesa", ultimo)):
-        datos |= {f"busqueda_proyectos[{campo}][day]": str(dia), f"busqueda_proyectos[{campo}][month]": str(mes),
-                  f"busqueda_proyectos[{campo}][year]": str(anio)}
-    pedir(sesion, LISTADO, None, False, datos)
-    # El sitio recuerda la búsqueda y la cantidad por página en la sesión: se pide de a 100 y se siguen las páginas.
-    expedientes, siguiente = leer_listado(pedir(sesion, f"{LISTADO}?cantRegistros=100", None, False))
-    paginas = 1
-    while siguiente:
-        print(f"  {anio}-{mes:02d}: página {paginas + 1} del listado...", flush=True)
-        mas, siguiente = leer_listado(pedir(sesion, siguiente, None, False))
-        expedientes += mas
-        paginas += 1
-    print(f"  {anio}-{mes:02d}: {len(expedientes)} expedientes ({paginas} páginas)", flush=True)
+    # Las páginas ya guardadas de una corrida cortada (seguidas desde la 1).
+    expedientes, siguiente, numero = [], None, 0
+    for pagina in paginas_guardadas:
+        if pagina.stem != f"listado-{anio}-{mes:02d}-p{numero + 1}":
+            break
+        guardada = json.loads(pagina.read_text(encoding="utf-8"))
+        expedientes += [Expediente(**e) for e in guardada["expedientes"]]
+        siguiente, numero = guardada["siguiente"], numero + 1
+    if numero:
+        print(f"  {anio}-{mes:02d}: {numero} páginas ya guardadas de una corrida anterior", flush=True)
 
-    if date(anio, mes, ultimo) < date.today():
-        archivo.parent.mkdir(parents=True, exist_ok=True)
+    if numero == 0 or siguiente:
+        portada = pedir(sesion, BUSQUEDA, None, False)
+        token = re.search(r'name="busqueda_proyectos\[_token\]"[^>]*value="([^"]+)"', portada)
+        if not token:
+            raise ValueError("la búsqueda de proyectos no tiene el formato esperado (falta el token del formulario)")
+        ultimo = calendar.monthrange(anio, mes)[1]
+        datos = {"busqueda_proyectos[_token]": token[1]}
+        for campo, dia in (("fechaDesdeMesa", 1), ("fechaHastaMesa", ultimo)):
+            datos |= {f"busqueda_proyectos[{campo}][day]": str(dia), f"busqueda_proyectos[{campo}][month]": str(mes),
+                      f"busqueda_proyectos[{campo}][year]": str(anio)}
+        pedir(sesion, LISTADO, None, False, datos)
+        # El sitio recuerda la búsqueda y la cantidad por página en la sesión: se pide de a 100 y se siguen las
+        # páginas (la primera de la búsqueda, o la siguiente a la última guardada).
+        primera = pedir(sesion, f"{LISTADO}?cantRegistros=100", None, False)
+        ruta = None
+        if numero == 0:
+            mas, ruta = leer_listado(primera)
+            expedientes, numero = mas, 1
+            guardar_pagina(anio, mes, numero, mas, ruta)
+        else:
+            ruta = siguiente
+        while ruta:
+            print(f"  {anio}-{mes:02d}: página {numero + 1} del listado...", flush=True)
+            mas, ruta = leer_listado(pedir(sesion, ruta, None, False))
+            expedientes += mas
+            numero += 1
+            guardar_pagina(anio, mes, numero, mas, ruta)
+    print(f"  {anio}-{mes:02d}: {len(expedientes)} expedientes ({numero} páginas)", flush=True)
+
+    if date(anio, mes, calendar.monthrange(anio, mes)[1]) < date.today():
         archivo.write_text(json.dumps([asdict(e) for e in expedientes], ensure_ascii=False), encoding="utf-8")
+    for pagina in CACHE_TRAMITE.glob(f"listado-{anio}-{mes:02d}-p*.json"):
+        pagina.unlink()
     return expedientes
+
+
+def guardar_pagina(anio: int, mes: int, numero: int, expedientes: list[Expediente], siguiente: str | None) -> None:
+    CACHE_TRAMITE.mkdir(parents=True, exist_ok=True)
+    (CACHE_TRAMITE / f"listado-{anio}-{mes:02d}-p{numero}.json").write_text(
+        json.dumps({"expedientes": [asdict(e) for e in expedientes], "siguiente": siguiente}, ensure_ascii=False),
+        encoding="utf-8",
+    )
 
 
 def guardar_listado(conexion: psycopg.Connection, expedientes: list[Expediente]) -> None:

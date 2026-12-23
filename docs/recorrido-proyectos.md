@@ -75,7 +75,8 @@ Dos pasos:
 
 **El corte del Senado:** el sitio bloquea un rato a quien le hace muchos pedidos seguidos. El script pide de a uno con
 2 segundos de pausa; si igual lo cortan, espera 15 minutos y reintenta, hasta 4 veces. Si sigue cortado, se detiene
-sin perder nada: volvé a correr el mismo comando más tarde y sigue con las fichas que faltan. Para la carga
+sin perder nada: volvé a correr el mismo comando más tarde y sigue desde donde quedó (en el listado, desde la página
+siguiente a la última que bajó; en las fichas, con las que faltan). Para la carga
 histórica conviene ir por tandas (`--anios 2020`, `--max-fichas 300`).
 
 **Para tenerlo al día** alcanza con correrlo seguido con `--desde` dos o tres años atrás: los listados viejos salen de
