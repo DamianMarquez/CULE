@@ -2,6 +2,7 @@
 // (las votaciones, uno por cámara y año, para quedar lejos del límite de 50.000 URLs por archivo).
 import { Router } from "express";
 import { pool } from "./db.js";
+import { pregenerado, versionDeDatos } from "./pregenerado.js";
 import { CAMARAS, type Camara } from "./votaciones.js";
 import { URL_COSTO, URL_LEYES, URL_PUBLICA, urlLegislador, urlLey, urlTablero, urlVotacion, urlVotaciones } from "./urls.js";
 
@@ -102,26 +103,29 @@ const urlsetXml = (entradas: Entrada[]) =>
     .map((entrada) => `  <url><loc>${xml(`${URL_PUBLICA}${entrada.camino}`)}</loc>${ultimoCambioXml(entrada.ultimoCambio)}</url>`)
     .join("\n")}\n</urlset>\n`;
 
-// Los datos se cargan una vez por día: la lista de archivos y cada archivo se arman a lo sumo una vez cada 6 horas.
-// Solo se guardan archivos que existen, así un nombre inventado no agranda la caché.
-const SEIS_HORAS = 6 * 60 * 60 * 1000;
-let lista: { archivos: Awaited<ReturnType<typeof archivos>>; vence: number } | null = null;
-const cache = new Map<string, { contenido: string; vence: number }>();
+// La lista de archivos se arma una vez por versión de datos y cada archivo queda pregenerado (pregenerado.ts).
+// Solo se guardan archivos que existen, así un nombre inventado no llena el disco.
+let lista: { version: string; archivos: ReturnType<typeof archivos> } | null = null;
 
 async function listaVigente() {
-  if (!lista || lista.vence <= Date.now()) lista = { archivos: await archivos(), vence: Date.now() + SEIS_HORAS };
+  const version = await versionDeDatos();
+  if (lista?.version !== version) {
+    lista = {
+      version,
+      archivos: archivos().catch((error: unknown) => {
+        lista = null;
+        throw error;
+      }),
+    };
+  }
   return lista.archivos;
 }
 
 async function contenidoDe(nombre: string): Promise<string | null> {
-  const guardado = cache.get(nombre);
-  if (guardado && guardado.vence > Date.now()) return guardado.contenido;
   const vigentes = await listaVigente();
   const archivo = vigentes.get(nombre);
   if (nombre !== "indice" && !archivo) return null;
-  const contenido = archivo ? urlsetXml(await archivo.entradas()) : indiceXml(vigentes);
-  cache.set(nombre, { contenido, vence: Date.now() + SEIS_HORAS });
-  return contenido;
+  return pregenerado(`sitemaps/${nombre}.xml`, async () => (archivo ? urlsetXml(await archivo.entradas()) : indiceXml(vigentes)));
 }
 
 export const sitemapRouter = Router();

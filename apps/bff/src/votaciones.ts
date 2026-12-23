@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { anioActualArgentina, FUENTE_JSON, leerAnios, leerId, palabrasParaBuscar, SIN_TILDES, type Fuente } from "./comun.js";
 import { pool } from "./db.js";
+import { conFuentes, fuentesDe } from "./fuentes.js";
 import { viajesDe } from "./viajes.js";
 
 export const CAMARAS = ["diputados", "senado"] as const;
@@ -71,10 +72,9 @@ const VOTACIONES_DEL_ANIO = `
          v.ausentes,
          s.periodo,
          s.reunion,
-         ${FUENTE_JSON} as fuente
+         v.fuente_id as "fuenteId"
     from votacion v
     join sesion s on s.id = v.sesion_id
-    join fuente f on f.id = v.fuente_id
    where v.camara = $1
      and ${ANIO_ARGENTINA} = $2
    order by v.fecha_hora desc, v.numero desc`;
@@ -100,10 +100,27 @@ const VOTACIONES_POR_DIA = `
 const ULTIMO_BLOQUE = `(array_agg(p.ultimo_bloque order by p.ultima desc))[1]`;
 const DISTRITO = `(array_agg(p.distrito order by p.votaciones desc, p.anio desc))[1]`;
 
-// Quiénes votaron en los años pedidos, con su presentismo: suma de lo precalculado por año en presentismo_anio (migración 0010).
-// "Ausente" es lo que registra el acta: no votó en esa votación nominal.
-// Por sesión: faltó a todas sus votaciones (ausente a la sesión) o solo a algunas (llegó tarde o se fue antes).
+// Quiénes votaron en los años pedidos: suma de lo precalculado por año en presentismo_anio (migración 0010).
+const DE_PRESENTISMO_ANIO = `
+    from presentismo_anio p
+    join legislador l on l.id = p.legislador_id
+   where p.camara = $1
+     and p.anio = any($2)
+   group by l.id, l.nombre
+   order by l.nombre`;
+
+// Para la lista y el buscador de legisladores: solo lo que muestran.
 const LEGISLADORES_DE_ANIOS = `
+  select l.id::int as id,
+         l.nombre,
+         ${ULTIMO_BLOQUE} as "ultimoBloque",
+         ${DISTRITO} as distrito,
+         sum(p.votaciones)::int as votaciones
+  ${DE_PRESENTISMO_ANIO}`;
+
+// Ranking de ausencias. "Ausente" es lo que registra el acta: no votó en esa votación nominal.
+// Por sesión: faltó a todas sus votaciones (ausente a la sesión) o solo a algunas (llegó tarde o se fue antes).
+const PRESENTISMO = `
   select l.id::int as id,
          l.nombre,
          ${ULTIMO_BLOQUE} as "ultimoBloque",
@@ -113,12 +130,7 @@ const LEGISLADORES_DE_ANIOS = `
          sum(p.sesiones)::int as sesiones,
          sum(p.sesiones_ausente)::int as "sesionesAusente",
          sum(p.sesiones_parcial)::int as "sesionesParcial"
-    from presentismo_anio p
-    join legislador l on l.id = p.legislador_id
-   where p.camara = $1
-     and p.anio = any($2)
-   group by l.id, l.nombre
-   order by l.nombre`;
+  ${DE_PRESENTISMO_ANIO}`;
 
 interface PresentismoLegislador extends LegisladorDeAnios {
   ausencias: number;
@@ -161,8 +173,8 @@ votacionesRouter.get("/", async (req, res) => {
     return;
   }
 
-  const { rows } = await pool.query<Omit<Votacion, "urlActaOficial">>(VOTACIONES_DEL_ANIO, [camara, anio[0]]);
-  const votaciones: Votacion[] = rows.map((fila) => ({ ...fila, urlActaOficial: URL_ACTA_OFICIAL[camara](fila.actaId) }));
+  const { rows } = await pool.query<Omit<Votacion, "urlActaOficial" | "fuente"> & { fuenteId: number }>(VOTACIONES_DEL_ANIO, [camara, anio[0]]);
+  const votaciones: Votacion[] = (await conFuentes(rows)).map((fila) => ({ ...fila, urlActaOficial: URL_ACTA_OFICIAL[camara](fila.actaId) }));
   res.json({ camara, anio: anio[0], aclaracion: ACLARACION, votaciones });
 });
 
@@ -243,7 +255,7 @@ votacionesRouter.get("/presentismo", async (req, res) => {
   const { camara, anios } = filtro;
 
   const [{ rows: legisladores }, fuentes] = await Promise.all([
-    pool.query<PresentismoLegislador>(LEGISLADORES_DE_ANIOS, [camara, anios]),
+    pool.query<PresentismoLegislador>(PRESENTISMO, [camara, anios]),
     fuentesDeAnios(camara, anios),
   ]);
   res.json({ camara, anios, legisladores, fuentes });
@@ -446,15 +458,16 @@ const HISTORIAL = `
          vo.voto,
          vo.bloque,
          case when ${COMPARABLE} then vo.voto = po.voto end as "conSuBloque",
-         (select array_agg(bloque order by votos desc, bloque) from grandes) as grandes,
+         -- Igual para todas las filas: va solo en la primera.
+         case when row_number() over (order by v.fecha_hora desc, v.numero desc) = 1
+              then (select array_agg(bloque order by votos desc, bloque) from grandes) end as grandes,
          (select jsonb_object_agg(p2.bloque, case when p2.presentes = 0 then 'ausente' when p2.voto is null then 'partido' else p2.voto::text end)
             from postura p2
             join grandes g using (bloque)
            where p2.votacion_id = vo.votacion_id) as posturas,
-         ${FUENTE_JSON} as fuente
+         v.fuente_id as "fuenteId"
     from votos vo
     join votacion v on v.id = vo.votacion_id
-    join fuente f on f.id = v.fuente_id
     ${JOIN_POSTURA}
    order by v.fecha_hora desc, v.numero desc`;
 
@@ -728,18 +741,17 @@ votacionesRouter.get("/legisladores/:id", async (req, res) => {
 
 // Su voto en cada votación de los años pedidos, si coincidió con su bloque y el link al acta. La usan /api y el MCP.
 export async function historialDeVotos(camara: Camara, anios: number[], id: number) {
-  const { rows: historial } = await pool.query<
-    VotoBreve & Pick<Votacion, "resultado"> & { conSuBloque: boolean | null; grandes: string[]; posturas: Record<string, PosturaDeBloque> | null; fuente: Fuente }
+  const { rows } = await pool.query<
+    VotoBreve & Pick<Votacion, "resultado"> & { conSuBloque: boolean | null; grandes: string[] | null; posturas: Record<string, PosturaDeBloque> | null; fuenteId: number }
   >(HISTORIAL, [camara, anios, id]);
-  const fuentes = [...new Map(historial.map(({ fuente }) => [fuente.url, fuente])).values()];
   return {
-    bloquesGrandes: historial[0]?.grandes ?? [],
-    historial: historial.map(({ fuente: _fuente, grandes: _grandes, posturas, ...voto }) => ({
+    bloquesGrandes: rows[0]?.grandes ?? [],
+    historial: rows.map(({ fuenteId: _fuenteId, grandes: _grandes, posturas, ...voto }) => ({
       ...voto,
       posturas: posturas ?? {},
       urlActaOficial: URL_ACTA_OFICIAL[camara](voto.actaId),
     })),
-    fuentes,
+    fuentes: await fuentesDe(rows),
   };
 }
 
@@ -776,11 +788,10 @@ const BUSCAR_VOTACIONES = `
          v.ausentes,
          s.periodo,
          s.reunion,
-         ${FUENTE_JSON} as fuente,
+         v.fuente_id as "fuenteId",
          count(*) over ()::int as total
     from votacion v
     join sesion s on s.id = v.sesion_id
-    join fuente f on f.id = v.fuente_id
    where ($1::camara is null or v.camara = $1)
      and ($2::int[] is null or ${ANIO_ARGENTINA} = any ($2))
      and ($3::text[] is null or ${SIN_TILDES("v.titulo")} like all ($3))
@@ -799,7 +810,7 @@ interface Busqueda {
 // Votaciones por palabras del título, de la más nueva a la más vieja. total = todas las que coinciden, aunque se devuelvan menos.
 // La usan /api (buscador del sitio) y el MCP.
 export async function buscarVotaciones({ camara, anios, texto, resultado, limite }: Busqueda) {
-  const { rows } = await pool.query<Omit<Votacion, "urlActaOficial"> & { camara: Camara; total: number }>(BUSCAR_VOTACIONES, [
+  const { rows } = await pool.query<Omit<Votacion, "urlActaOficial" | "fuente"> & { fuenteId: number; camara: Camara; total: number }>(BUSCAR_VOTACIONES, [
     camara,
     anios,
     palabrasParaBuscar(texto),
@@ -808,7 +819,7 @@ export async function buscarVotaciones({ camara, anios, texto, resultado, limite
   ]);
   return {
     total: rows[0]?.total ?? 0,
-    votaciones: rows.map(({ total: _total, ...fila }) => ({ ...fila, urlActaOficial: URL_ACTA_OFICIAL[fila.camara](fila.actaId) })),
+    votaciones: (await conFuentes(rows)).map(({ total: _total, ...fila }) => ({ ...fila, urlActaOficial: URL_ACTA_OFICIAL[fila.camara](fila.actaId) })),
   };
 }
 

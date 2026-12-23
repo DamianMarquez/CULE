@@ -1,8 +1,8 @@
 // Poroteo: la composición actual de cada cámara para que cada usuario marque cómo cree que votaría cada legislador.
 // CULE solo da la lista de bancas y las reglas de mayoría; las posturas las pone el usuario y no se guardan acá.
 import { Router } from "express";
-import { FUENTE_JSON, type Fuente } from "./comun.js";
 import { pool } from "./db.js";
+import { fuentesDe } from "./fuentes.js";
 import { leerCamara, type Camara } from "./votaciones.js";
 
 // Bancas de cada cámara (Constitución Nacional y ley 22.847: 257 diputados; 3 senadores por provincia y CABA: 72).
@@ -25,10 +25,9 @@ const VIGENTES = `
            m.partido,
            'Sin bloque informado') as bloque,
          m.legislador_id::int as "legisladorId",
-         ${FUENTE_JSON} as fuente
+         m.fuente_id as "fuenteId"
     from mandato m
     left join legislador l on l.id = m.legislador_id
-    join fuente f on f.id = m.fuente_id
    where m.camara = $1
      and coalesce(m.asumio, m.inicio) <= ${HOY_ARGENTINA}
      and coalesce(m.cese, m.fin) >= ${HOY_ARGENTINA}
@@ -42,12 +41,11 @@ const ULTIMA_VOTACION = `
          vo.distrito,
          coalesce(vo.bloque, 'Sin bloque informado') as bloque,
          vo.legislador_id::int as "legisladorId",
-         ${FUENTE_JSON} as fuente,
+         u.fuente_id as "fuenteId",
          u.fecha_hora::text as "fechaUltima"
     from ultima u
     join voto vo on vo.votacion_id = u.id
     join legislador l on l.id = vo.legislador_id
-    join fuente f on f.id = u.fuente_id
    order by bloque, l.nombre`;
 
 interface Miembro {
@@ -56,7 +54,7 @@ interface Miembro {
   distrito: string | null;
   bloque: string;
   legisladorId: number | null;
-  fuente: Fuente;
+  fuenteId: number;
 }
 
 export async function composicion(camara: Camara) {
@@ -67,8 +65,8 @@ export async function composicion(camara: Camara) {
     camara,
     bancas: BANCAS[camara],
     origen: deLaNomina ? ("nomina" as const) : ("ultima_votacion" as const),
-    miembros: filas.map(({ fuente: _fuente, ...miembro }) => miembro),
-    fuentes: [...new Map(filas.map(({ fuente }) => [fuente.url, fuente])).values()],
+    miembros: filas.map(({ fuenteId: _fuenteId, ...miembro }) => miembro),
+    fuentes: await fuentesDe(filas),
   };
 }
 

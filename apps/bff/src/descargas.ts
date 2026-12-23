@@ -1,10 +1,11 @@
 // Datos abiertos: cada conjunto en CSV y JSON, con licencia CC BY 4.0 y la fuente oficial de cada fila.
-// Los archivos se generan a disco a lo sumo una vez por día: una descarga no es una consulta a la base.
+// Los archivos se generan a disco una vez por versión de datos: una descarga no es una consulta a la base.
 import { Router } from "express";
-import { mkdir, rename, stat, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { FUENTE_JSON, type Fuente } from "./comun.js";
+import { stat } from "node:fs/promises";
+import type { Fuente } from "./comun.js";
 import { pool } from "./db.js";
+import { conFuentes } from "./fuentes.js";
+import { guardarPregenerado, pregenerado, rutaPregenerada, versionDeDatos } from "./pregenerado.js";
 import { URL_PUBLICA, urlLegislador, urlLey, urlVotacion } from "./urls.js";
 import { CAMARAS, URL_ACTA_OFICIAL, type Camara } from "./votaciones.js";
 
@@ -36,7 +37,10 @@ const ANIO_ARGENTINA = `extract(year from v.fecha_hora at time zone 'America/Arg
 const FECHA_HORA_ARGENTINA = `to_char(v.fecha_hora at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD"T"HH24:MI:SS"-03:00"')`;
 
 const consultar = async (sql: string, parametros: unknown[]) => (await pool.query<Fila>(sql, parametros)).rows;
-const conFuente = ({ fuente, ...fila }: Fila) => ({ ...fila, fuente: (fuente as Fuente).nombre, fuente_url: (fuente as Fuente).url });
+// Para conjuntos con fuente por fila: la consulta trae fuenteId y cada fila sale con el nombre y la URL de su fuente.
+const consultarConFuente = async (sql: string, parametros: unknown[]) =>
+  (await conFuentes((await pool.query<Fila & { fuenteId: number }>(sql, parametros)).rows)).map(conFuente);
+const conFuente = ({ fuente, ...fila }: Fila & { fuente: Fuente }): Fila => ({ ...fila, fuente: fuente.nombre, fuente_url: fuente.url });
 
 const COLUMNA_FUENTE: Columna[] = [
   { nombre: "fuente", descripcion: "Nombre de la fuente original del dato" },
@@ -45,7 +49,7 @@ const COLUMNA_FUENTE: Columna[] = [
 
 // Viajes: la url de la ficha va después del id, y la fuente al final como en todos los conjuntos.
 const conUrlDelDiputado = (fila: Fila) => {
-  const { legislador, archivo, fuente, fuente_url, ...resto }: Fila = conFuente(fila);
+  const { legislador, archivo, fuente, fuente_url, ...resto } = fila;
   const url_cule = legislador ? `${URL_PUBLICA}${urlLegislador("diputados", fila.legislador_id as number, legislador as string)}` : null;
   return { ...resto, url_cule, archivo, fuente, fuente_url };
 };
@@ -75,19 +79,18 @@ const CONJUNTOS: Conjunto[] = [
     ],
     filas: async ({ camara, anio }) =>
       (
-        await consultar(
+        await consultarConFuente(
           `select v.acta_id, ${FECHA_HORA_ARGENTINA} as fecha_hora, s.periodo, s.reunion, v.titulo, v.resultado, v.tipo_mayoria,
-                  v.afirmativos, v.negativos, v.abstenciones, v.ausentes, ${FUENTE_JSON} as fuente
+                  v.afirmativos, v.negativos, v.abstenciones, v.ausentes, v.fuente_id as "fuenteId"
              from votacion v
              join sesion s on s.id = v.sesion_id
-             join fuente f on f.id = v.fuente_id
             where v.camara = $1 and ${ANIO_ARGENTINA} = $2
             order by v.fecha_hora, v.numero`,
           [camara, anio],
         )
       ).map((fila) => {
         const actaId = fila.acta_id as number;
-        const { fuente, fuente_url, ...resto } = conFuente(fila);
+        const { fuente, fuente_url, ...resto } = fila;
         return { ...resto, url_acta_oficial: URL_ACTA_OFICIAL[camara](actaId), url_cule: `${URL_PUBLICA}${urlVotacion(camara, actaId)}`, fuente, fuente_url };
       }),
   },
@@ -106,16 +109,35 @@ const CONJUNTOS: Conjunto[] = [
       { nombre: "distrito", descripcion: "Provincia por la que figura" },
       { nombre: "voto", descripcion: "afirmativo, negativo, abstencion, ausente, presidente o sin_votar" },
     ],
-    filas: ({ camara, anio }) =>
-      consultar(
-        `select v.acta_id, ${FECHA_HORA_ARGENTINA} as fecha_hora, l.id::int as legislador_id, l.nombre as legislador, vo.bloque, vo.distrito, vo.voto
-           from voto vo
-           join votacion v on v.id = vo.votacion_id
-           join legislador l on l.id = vo.legislador_id
-          where v.camara = $1 and ${ANIO_ARGENTINA} = $2
-          order by v.fecha_hora, v.numero, l.nombre`,
-        [camara, anio],
-      ),
+    // El archivo más grande: los votos salen de la base solo con ids, y el acta, la fecha y el nombre se completan acá.
+    filas: async ({ camara, anio }) => {
+      const [votaciones, legisladores, votos] = await Promise.all([
+        consultar(
+          `select v.id::int, v.acta_id, ${FECHA_HORA_ARGENTINA} as fecha_hora
+             from votacion v
+            where v.camara = $1 and ${ANIO_ARGENTINA} = $2
+            order by v.fecha_hora, v.numero`,
+          [camara, anio],
+        ),
+        consultar("select id::int, nombre from legislador where camara = $1", [camara]),
+        consultar(
+          `select vo.votacion_id::int, vo.legislador_id::int, vo.bloque, vo.distrito, vo.voto
+             from voto vo
+             join votacion v on v.id = vo.votacion_id
+            where v.camara = $1 and ${ANIO_ARGENTINA} = $2`,
+          [camara, anio],
+        ),
+      ]);
+      const orden = new Map(votaciones.map(({ id, acta_id, fecha_hora }, i) => [id, { acta_id, fecha_hora, i }]));
+      const nombres = new Map(legisladores.map(({ id, nombre }) => [id, nombre as string]));
+      return votos
+        .map(({ votacion_id, legislador_id, ...voto }) => {
+          const { acta_id, fecha_hora, i } = orden.get(votacion_id)!;
+          return { i, acta_id, fecha_hora, legislador_id, legislador: nombres.get(legislador_id as number)!, ...voto };
+        })
+        .sort((a, b) => a.i - b.i || a.legislador.localeCompare(b.legislador, "es"))
+        .map(({ i: _i, ...fila }) => fila);
+    },
   },
   {
     id: "legisladores",
@@ -135,12 +157,11 @@ const CONJUNTOS: Conjunto[] = [
       (
         await consultar(
           `select l.id::int as legislador_id, l.nombre,
-                  to_char(min(v.fecha_hora) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as primera_votacion,
-                  to_char(max(v.fecha_hora) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as ultima_votacion,
-                  count(*)::int as votaciones
+                  to_char(min(p.primera) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as primera_votacion,
+                  to_char(max(p.ultima) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD') as ultima_votacion,
+                  sum(p.votaciones)::int as votaciones
              from legislador l
-             join voto vo on vo.legislador_id = l.id
-             join votacion v on v.id = vo.votacion_id
+             join presentismo_anio p on p.legislador_id = l.id
             where l.camara = $1
             group by l.id, l.nombre
             order by l.nombre`,
@@ -172,12 +193,11 @@ const CONJUNTOS: Conjunto[] = [
     ],
     filas: async () =>
       (
-        await consultar(
+        await consultarConFuente(
           `select m.inicio::text, m.fin::text, m.nombre, m.bloque, m.lugar, m.motivo, m.invita, m.viaticos_otorgados,
-                  m.viaticos_consumidos, m.legislador_id, l.nombre as legislador, m.archivo, ${FUENTE_JSON} as fuente
+                  m.viaticos_consumidos, m.legislador_id, l.nombre as legislador, m.archivo, m.fuente_id as "fuenteId"
              from mision_oficial m
              left join legislador l on l.id = m.legislador_id
-             join fuente f on f.id = m.fuente_id
             order by m.inicio, m.nombre`,
           [],
         )
@@ -205,12 +225,11 @@ const CONJUNTOS: Conjunto[] = [
     ],
     filas: async () =>
       (
-        await consultar(
+        await consultarConFuente(
           `select n.desde::text, n.hasta::text, n.nombre, n.tipo, n.origen, n.destino, n.tramos, n.legislador_id,
-                  l.nombre as legislador, n.archivo, ${FUENTE_JSON} as fuente
+                  l.nombre as legislador, n.archivo, n.fuente_id as "fuenteId"
              from viaje_nacional n
              left join legislador l on l.id = n.legislador_id
-             join fuente f on f.id = n.fuente_id
             order by n.desde, n.nombre, n.origen, n.destino`,
           [],
         )
@@ -237,16 +256,15 @@ const CONJUNTOS: Conjunto[] = [
     ],
     filas: async () =>
       (
-        await consultar(
+        await consultarConFuente(
           `select l.numero, to_char(l.fecha_sancion, 'YYYY-MM-DD') as fecha_sancion, to_char(l.fecha_boletin, 'YYYY-MM-DD') as fecha_boletin,
-                  l.titulo, l.resumen, l.articulos, not l.termina_en_comuniquese as contado_por_numeracion, l.url_texto, ${FUENTE_JSON} as fuente
+                  l.titulo, l.resumen, l.articulos, not l.termina_en_comuniquese as contado_por_numeracion, l.url_texto, l.fuente_id as "fuenteId"
              from ley l
-             join fuente f on f.id = l.fuente_id
             order by l.numero`,
           [],
         )
       ).map((fila) => {
-        const { fuente, fuente_url, ...resto } = conFuente(fila);
+        const { fuente, fuente_url, ...resto } = fila;
         return { ...resto, url_cule: `${URL_PUBLICA}${urlLey(fila.numero as number)}`, fuente, fuente_url };
       }),
   },
@@ -273,16 +291,15 @@ const CONJUNTOS: Conjunto[] = [
     ],
     filas: async () =>
       (
-        await consultar(
+        await consultarConFuente(
           `select g.anio::int, s.id::int as servicio_id, s.nombre as servicio, s.grupo, s.camara, g.inciso_id::int, g.inciso,
-                  g.credito_vigente::float8, g.credito_devengado::float8, g.credito_pagado::float8, ${FUENTE_JSON} as fuente
+                  g.credito_vigente::float8, g.credito_devengado::float8, g.credito_pagado::float8, g.fuente_id as "fuenteId"
              from gasto g
              join servicio_presupuestario s on s.id = g.servicio_id
-             join fuente f on f.id = g.fuente_id
             order by g.anio, s.id, g.inciso_id`,
           [],
         )
-      ).map(conFuente),
+      ),
   },
 ];
 
@@ -303,14 +320,15 @@ const ANIOS_POR_CAMARA = `
     from resumen_votaciones_anio
    group by camara`;
 
-const SEIS_HORAS = 6 * 60 * 60 * 1000;
-let catalogo: { conjuntos: ConjuntoEnCatalogo[]; vence: number } | null = null;
-
+// Se arma una vez por versión de datos (pregenerado.ts).
 export async function leerCatalogo(): Promise<ConjuntoEnCatalogo[]> {
-  if (catalogo && catalogo.vence > Date.now()) return catalogo.conjuntos;
+  return JSON.parse(await pregenerado("catalogo.json", async () => JSON.stringify(await armarCatalogo())));
+}
+
+async function armarCatalogo(): Promise<ConjuntoEnCatalogo[]> {
   const { rows } = await pool.query<{ camara: Camara; anios: number[] }>(ANIOS_POR_CAMARA);
   const aniosDe = (camara: Camara) => rows.find((fila) => fila.camara === camara)?.anios ?? [];
-  const conjuntos = CONJUNTOS.map(({ filas: _filas, ...conjunto }) => {
+  return CONJUNTOS.map(({ filas: _filas, ...conjunto }) => {
     const camaras = conjunto.porCamara ? CAMARAS.filter((camara) => aniosDe(camara).length > 0) : [null];
     const archivos = camaras.flatMap((camara): Archivo[] => {
       if (!camara) return [{ nombre: conjunto.id, camara: null, anio: null }];
@@ -319,8 +337,6 @@ export async function leerCatalogo(): Promise<ConjuntoEnCatalogo[]> {
     });
     return { ...conjunto, archivos };
   });
-  catalogo = { conjuntos, vence: Date.now() + SEIS_HORAS };
-  return conjuntos;
 }
 
 // --- Archivos ---
@@ -349,28 +365,14 @@ const aJson = (conjunto: Conjunto, archivo: Archivo, filas: Fila[]) =>
     filas: filas.map((fila) => Object.fromEntries(conjunto.columnas.map((columna) => [columna.nombre, fila[columna.nombre] ?? null]))),
   });
 
-const CARPETA = path.resolve(__dirname, "../descargas");
-const UN_DIA = 24 * 60 * 60 * 1000;
+// Los archivos se generan una vez por versión de datos (pregenerado.ts): bajar uno no es una consulta a la base.
 const enCurso = new Map<string, Promise<void>>();
 
-async function generar(conjunto: Conjunto, archivo: Archivo): Promise<void> {
+async function generar(version: string, conjunto: Conjunto, archivo: Archivo): Promise<void> {
   const filas = await conjunto.filas({ camara: archivo.camara ?? "diputados", anio: archivo.anio ?? 0 });
-  await mkdir(CARPETA, { recursive: true });
-  // Se escribe aparte y se renombra: nadie descarga un archivo a medio escribir.
-  for (const [extension, contenido] of [
-    ["csv", aCsv(conjunto.columnas, filas)],
-    ["json", aJson(conjunto, archivo, filas)],
-  ] as const) {
-    const destino = path.join(CARPETA, `${archivo.nombre}.${extension}`);
-    await writeFile(`${destino}.tmp`, contenido, "utf8");
-    await rename(`${destino}.tmp`, destino);
-  }
+  await guardarPregenerado(rutaPregenerada(version, `datos/${archivo.nombre}.csv`), aCsv(conjunto.columnas, filas));
+  await guardarPregenerado(rutaPregenerada(version, `datos/${archivo.nombre}.json`), aJson(conjunto, archivo, filas));
 }
-
-const vigente = async (ruta: string) => {
-  const datos = await stat(ruta).catch(() => null);
-  return datos !== null && Date.now() - datos.mtimeMs < UN_DIA;
-};
 
 export const descargasRouter = Router();
 
@@ -384,10 +386,12 @@ descargasRouter.get("/datos/:archivo", async (req, res) => {
     return;
   }
 
-  const ruta = path.join(CARPETA, `${archivo.nombre}.${extension}`);
-  if (!(await vigente(ruta))) {
-    const pendiente = enCurso.get(archivo.nombre) ?? generar(conjunto, archivo).finally(() => enCurso.delete(archivo.nombre));
-    enCurso.set(archivo.nombre, pendiente);
+  const version = await versionDeDatos();
+  const ruta = rutaPregenerada(version, `datos/${archivo.nombre}.${extension}`);
+  if (!(await stat(ruta).catch(() => null))) {
+    const clave = `${version}/${archivo.nombre}`;
+    const pendiente = enCurso.get(clave) ?? generar(version, conjunto, archivo).finally(() => enCurso.delete(clave));
+    enCurso.set(clave, pendiente);
     await pendiente;
   }
   res.set("Cache-Control", "public, max-age=3600").attachment(`cule-${archivo.nombre}.${extension}`).sendFile(ruta);

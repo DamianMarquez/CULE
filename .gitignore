@@ -161,5 +161,5 @@ __pycache__/
 .venv/
 apps/ingesta/.cache/
 
-# Descargas generadas por el BFF (apps/bff/descargas)
-apps/bff/descargas/
+# Respuestas, páginas y descargas que el BFF genera una vez por versión de datos (apps/bff/pregenerado)
+apps/bff/pregenerado/

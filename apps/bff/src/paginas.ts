@@ -8,6 +8,7 @@ import type { Fuente } from "./comun.js";
 import { leerCatalogo, LICENCIA } from "./descargas.js";
 import { resumenGasto } from "./gasto.js";
 import { buscarLey, resumenLeyes, ultimasLeyes, type Ley } from "./leyes.js";
+import { nombreDe, pregenerado } from "./pregenerado.js";
 import { URL_COSTO, URL_LEYES, URL_PUBLICA, urlLegislador, urlLey, urlTablero, urlVotacion, urlVotaciones } from "./urls.js";
 import {
   buscarActa,
@@ -594,19 +595,9 @@ function armarHtml(base: string, pagina: Extract<Pagina, { estado: 200 | 404 }>)
     .replace('<div id="raiz"></div>', `<div id="raiz"><main class="pagina">${pagina.cuerpo}</main></div>`);
 }
 
-// Los datos cambian una vez por día: cada página se arma a lo sumo una vez por hora, así los robots no cargan la base.
-const UNA_HORA = 60 * 60 * 1000;
-const MAXIMO_EN_CACHE = 2000;
-const cache = new Map<string, { pagina: Pagina; vence: number }>();
-
+// Cada página se arma una vez por versión de datos (pregenerado.ts), así los robots no cargan la base.
 async function paginaConCache(camino: string): Promise<Pagina> {
-  const guardada = cache.get(camino);
-  if (guardada && guardada.vence > Date.now()) return guardada.pagina;
-  const pagina = await armarPagina(camino);
-  cache.delete(camino);
-  if (cache.size >= MAXIMO_EN_CACHE) cache.delete(cache.keys().next().value!);
-  cache.set(camino, { pagina, vence: Date.now() + UNA_HORA });
-  return pagina;
+  return JSON.parse(await pregenerado(`paginas/${nombreDe(camino)}.json`, async () => JSON.stringify(await armarPagina(camino))));
 }
 
 export const servirPagina: RequestHandler = async (req, res, next) => {

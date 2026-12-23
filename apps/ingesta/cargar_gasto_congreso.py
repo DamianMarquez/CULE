@@ -28,6 +28,8 @@ from datetime import date
 import psycopg
 import requests
 
+from resumenes import marcar_datos_nuevos
+
 URL_CREDITO = "https://www.presupuestoabierto.gob.ar/api/v1/credito"
 URL_IPC_INDEC = "https://www.indec.gob.ar/ftp/cuadros/economia/serie_ipc_divisiones.csv"
 URL_IPC_SERIES = "https://apis.datos.gob.ar/series/api/series/"
@@ -280,6 +282,7 @@ def main() -> None:
     if args.solo_indicadores:
         with psycopg.connect(os.environ["DATABASE_URL"]) as conexion:
             guardar_indicadores(conexion, args.anios, token)
+            marcar_datos_nuevos(conexion)
         return
 
     if not token:
@@ -295,6 +298,7 @@ def main() -> None:
         guardar_gasto(conexion, gastos_por_anio)
         conexion.commit()
         guardar_indicadores(conexion, args.anios, token)
+        marcar_datos_nuevos(conexion)
 
 
 if __name__ == "__main__":

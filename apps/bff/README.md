@@ -26,18 +26,24 @@ Parámetros de `/api/votaciones/resumen` (opcionales):
 
 El año se cuenta en hora argentina. Cada año trae su lista `fuentes` (nombre, organismo, URL, si es oficial y cuándo se descargó), para mostrarla siempre al lado del dato.
 
+## Respuestas pregeneradas
+
+Los datos cambian solo cuando corre un script de carga, y cada uno marca la versión en la tabla `version_datos` (migración 0011). El BFF pregunta por esa versión a lo sumo cada 5 minutos (`src/pregenerado.ts`) y genera cada respuesta de `/api`, cada página, cada sitemap y cada archivo de `/datos` una sola vez por versión: queda en `apps/bff/pregenerado/{version}/` (fuera de git) y se lee del disco hasta la próxima carga, también después de reiniciar el proceso. Al cambiar la versión se borra la carpeta anterior. Si la base no responde, se sigue sirviendo lo último generado. Las búsquedas por texto no se guardan.
+
+Las consultas de listados traen solo el id de la fuente de cada fila; las fuentes se leen una vez por versión (`src/fuentes.ts`).
+
 ## Páginas (HTML desde el servidor)
 
 Fuera de `/api`, cada ruta del sitio (`/`, `/senado`, `/votacion/diputados/4512`, `/legislador/senado/123-perez-ana`, `/ley/27702`, `/acerca`, ...) se devuelve con `apps/web/dist/index.html` completado por `src/paginas.ts`: título, descripción, `canonical`, Open Graph y, dentro de `#raiz`, el contenido principal en HTML (para buscadores y para las IA, que no ejecutan JavaScript). React monta encima con la vista interactiva.
 
 - Ruta desconocida o dato inexistente: 404 con `noindex`. Legislador con el nombre mal escrito en la URL: 301 a la URL canónica.
-- Cada página se arma a lo sumo una vez por hora (caché en memoria). Si la base no responde: 503 con la app sola.
+- Cada página se arma una vez por versión de datos (ver abajo). Si la base no responde y la página no estaba generada: 503 con la app sola.
 - Datos estructurados schema.org (JSON-LD): `WebSite`, `Organization` y un `Dataset` por conjunto de datos en la portada, `Legislation` en cada ley, `Person` en cada legislador y `BreadcrumbList` en las páginas internas.
 - `URL_PUBLICA` (opcional, por defecto `https://cule.ar`) es la base de las URLs canónicas.
 
 ## Datos abiertos
 
-`/datos/{archivo}.csv` y `.json` (`src/descargas.ts`): votaciones y votos por cámara y año, legisladores por cámara, leyes y gasto. Cada archivo se genera desde la base la primera vez que se pide y queda en `apps/bff/descargas/` (fuera de git) por 24 horas, así una descarga no es una consulta a Supabase. El CSV lleva BOM para que Excel lea bien las tildes; el JSON trae además la licencia, la descripción y las columnas. Un nombre que no está en el catálogo da 404.
+`/datos/{archivo}.csv` y `.json` (`src/descargas.ts`): votaciones y votos por cámara y año, legisladores por cámara, leyes y gasto. Cada archivo se genera desde la base la primera vez que se pide y queda en `apps/bff/pregenerado/` (fuera de git) hasta la próxima carga de datos, así una descarga no es una consulta a Supabase. El CSV lleva BOM para que Excel lea bien las tildes; el JSON trae además la licencia, la descripción y las columnas. Un nombre que no está en el catálogo da 404.
 
 ## Servidor MCP
 
