@@ -1,0 +1,13 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { rutaDe } from "../navegacion";
+// Cómo se comunica CULE: cada principio con lo que significa en la práctica.
+const PRINCIPIOS = [
+    { nombre: "Neutralidad", aplicacion: "No opinamos sobre cómo debería votarse ni valoramos el contenido de las leyes." },
+    { nombre: "Transparencia", aplicacion: "Mostramos las fuentes y los datos originales." },
+    { nombre: "Claridad", aplicacion: "Explicamos los términos legislativos complejos." },
+    { nombre: "Contexto", aplicacion: "No mostramos un número sin explicar qué representa." },
+    { nombre: "Trazabilidad", aplicacion: "Desde cada estadística se puede llegar al documento original." },
+];
+export function Acerca() {
+    return (_jsxs("section", { className: "pagina pagina--texto", "aria-labelledby": "acerca-titulo", children: [_jsx("h1", { id: "acerca-titulo", children: "Acerca de CULE" }), _jsx("p", { className: "pagina__bajada", children: "Control Unificado Legislativo y Econ\u00F3mico. Lo que votan. Lo que cuesta." }), _jsx("h2", { children: "Qu\u00E9 es" }), _jsx("p", { children: "CULE.AR es una plataforma ciudadana de transparencia legislativa que permite conocer, consultar y analizar la actividad del Congreso Nacional argentino y los recursos p\u00FAblicos que demanda su funcionamiento." }), _jsxs("p", { children: ["Reunimos informaci\u00F3n p\u00FAblica sobre votaciones, leyes, art\u00EDculos, legisladores y gasto del Congreso para transformarla en informaci\u00F3n f\u00E1cil de entender. Los proyectos, su recorrido y las remuneraciones de cada legislador se suman a medida que tengamos sus datos de la fuente oficial: est\u00E1n en", " ", _jsx("a", { href: rutaDe("proximamente"), children: "Pr\u00F3ximamente" }), "."] }), _jsx("h2", { children: "Independiente" }), _jsxs("p", { children: ["CULE.AR es independiente de cualquier partido pol\u00EDtico y de cualquier organismo p\u00FAblico. No habla en nombre del Congreso ni de sus C\u00E1maras. M\u00E1s detalle en el ", _jsx("a", { href: rutaDe("aviso-legal"), children: "Aviso legal" }), "."] }), _jsx("h2", { children: "Nuestros principios" }), _jsx("dl", { className: "principios", children: PRINCIPIOS.map((principio) => (_jsxs("div", { className: "principios__item", children: [_jsx("dt", { children: principio.nombre }), _jsx("dd", { children: principio.aplicacion })] }, principio.nombre))) }), _jsx("h2", { children: "\u00BFEncontraste un error?" }), _jsxs("p", { children: ["Si un dato no coincide con su fuente original, vale la fuente original. Avisanos desde", " ", _jsx("a", { href: rutaDe("contacto"), children: "Contacto" }), " y lo revisamos."] })] }));
+}

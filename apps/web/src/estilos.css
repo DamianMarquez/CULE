@@ -468,3 +468,12 @@ th.tabla__postura { max-width: 120px; overflow: hidden; text-overflow: ellipsis;
 .chip--negativo[aria-pressed="true"] { background: var(--serie-2); border-color: var(--serie-2); color: #fff; }
 .chip--abstencion[aria-pressed="true"] { background: var(--serie-4); border-color: var(--serie-4); color: #191919; }
 a.chip { text-decoration: none; }
+
+/* Comisiones */
+.comisiones__dia h3 { font-size: 1rem; margin: 20px 0 8px; text-transform: capitalize; }
+.comisiones__temario { white-space: pre-line; margin: 6px 0 0; font-size: 0.875rem; }
+.comisiones__bloques { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; font-size: 0.875rem; }
+.comisiones__partes { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 16px; }
+.comisiones__partes > li { padding-bottom: 12px; border-bottom: 1px solid var(--grilla); }
+.comisiones__partes ul { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.875rem; }
+#ficha-comision h3 { font-size: 1.0625rem; margin: 28px 0 8px; }

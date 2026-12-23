@@ -508,6 +508,11 @@ const FIJAS: Record<string, Omit<Extract<Pagina, { estado: 200 | 404 }>, "estado
       "Plataforma ciudadana e independiente de transparencia legislativa. Principios: neutralidad, transparencia, claridad, contexto y trazabilidad.",
     cuerpo: `<h1>Acerca de CULE</h1><p>Control Unificado Legislativo y Económico. Lo que votan. Lo que cuesta.</p><p>CULE.AR es una plataforma ciudadana de transparencia legislativa que permite conocer, consultar y analizar la actividad del Congreso Nacional argentino y los recursos públicos que demanda su funcionamiento. Principios: neutralidad, transparencia, claridad, contexto y trazabilidad.</p>`,
   },
+  comisiones: {
+    titulo: "Comisiones del Congreso: agenda y actividad · CULE",
+    descripcion: "Próximas reuniones de comisión de Diputados y el Senado, y cuántas veces se reunió y qué dictaminó cada comisión de Diputados desde 2006.",
+    cuerpo: `<h1>Comisiones</h1><p>Próximas reuniones de comisión de las dos cámaras, con su temario, y la actividad de cada comisión de Diputados: reuniones, proyectos estudiados y dictaminados, e integrantes.</p>`,
+  },
   poroteo: {
     titulo: "Poroteo: simulador de votos del Congreso · CULE",
     descripcion:

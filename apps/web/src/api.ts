@@ -316,6 +316,80 @@ export interface CatalogoDeDatos {
   conjuntos: { id: string; titulo: string; descripcion: string; columnas: { nombre: string; descripcion: string }[]; archivos: ArchivoDeDatos[] }[];
 }
 
+// Comisiones (/api/comisiones): esquema tramite, por ahora solo en el Postgres local.
+// Cobertura: desde y hasta qué fecha hay datos de cada carga (null = sin fechas, como la composición actual).
+export interface CoberturaDeFuente {
+  fuente: string;
+  desde: string | null;
+  hasta: string | null;
+}
+
+export interface ReunionDeComision {
+  camara: "diputados" | "senado";
+  id: string;
+  fecha: string;
+  hora: string | null;
+  lugar: string | null;
+  suspendida: boolean;
+  titulo: string;
+  temario: string | null;
+  citacionUrl: string | null;
+  expedientes: string[];
+}
+
+export interface AgendaDeComisiones {
+  reuniones: ReunionDeComision[];
+  cobertura: CoberturaDeFuente[];
+  fuentes: Fuente[];
+}
+
+// Actividad en los años pedidos: reuniones con parte, proyectos estudiados y dictaminados, y proyectos que le giraron.
+export interface ActividadDeComision {
+  reuniones: number;
+  estudiados: number;
+  dictaminados: number;
+  girados: number;
+}
+
+export interface ComisionEnLista extends ActividadDeComision {
+  slug: string;
+  nombre: string;
+  tipo: "permanente" | "especial";
+  integrantes: number;
+  presidente: string | null;
+}
+
+export interface ListaDeComisiones {
+  anios: number[];
+  comisiones: ComisionEnLista[];
+  cobertura: CoberturaDeFuente[];
+  fuentes: Fuente[];
+}
+
+export interface ParteDeComision {
+  id: string;
+  fecha: string;
+  conjunta: boolean;
+  comisiones: string[];
+  varios: string | null;
+  iniciados: number;
+  continuados: number;
+  mixtos: number;
+  dictamenes: { expediente: string; titulo: string | null; resultado: string | null }[];
+}
+
+export interface FichaDeComision {
+  anios: number[];
+  comision: Omit<ComisionEnLista, keyof ActividadDeComision> & { url: string };
+  autoridades: { cargo: string; nombre: string; bloque: string | null; distrito: string | null }[];
+  integrantes: { nombre: string; bloque: string | null; distrito: string | null }[];
+  actividad: (ActividadDeComision & { anio: number; ultima: string | null })[];
+  partes: ParteDeComision[];
+  citaciones: ReunionDeComision[];
+  cobertura: CoberturaDeFuente[];
+  fuentes: Fuente[];
+}
+
 export type Pedido<T> = { estado: "cargando" } | { estado: "error" } | { estado: "listo"; datos: T };
 
 // Pide una ruta del BFF y vuelve a pedir cuando cambia. Descarta respuestas viejas si la ruta cambió en el medio.

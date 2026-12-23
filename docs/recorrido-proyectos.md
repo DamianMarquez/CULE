@@ -13,7 +13,8 @@ queda en el Postgres local: qué se sube a Supabase se decide después.
 | `cargar_comisiones_diputados.py` | Partes de reunión de cada comisión de Diputados desde 2006 (qué proyectos vio y dictaminó, invitados, Órdenes del Día) y sus citaciones | Páginas de cada comisión en hcdn.gob.ar | Horas la primera vez (decenas de miles de páginas, retomable); después, minutos |
 
 Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrations/0011_tramite.sql) y
-[`0012_partes_comision.sql`](../supabase/migrations/0012_partes_comision.sql), con un comentario por columna. Cada carga anota en `tramite.carga` de dónde bajó los datos y cuándo.
+[`0012_partes_comision.sql`](../supabase/migrations/0012_partes_comision.sql) y
+[`0013_integrantes_comision.sql`](../supabase/migrations/0013_integrantes_comision.sql), con un comentario por columna. Cada carga anota en `tramite.carga` de dónde bajó los datos y cuándo.
 
 ## Antes de empezar
 
@@ -124,6 +125,32 @@ La primera vez son muchas páginas (Presupuesto tiene unos 70 partes por año): 
 `.cache/comisiones_diputados` las de años cerrados. Si se corta, volvé a correrlo y sigue desde donde quedó; cada año
 de cada comisión queda guardado apenas termina. Las corridas siguientes solo bajan el año en curso (y el anterior
 hasta marzo). Si una página no tiene el formato esperado, sigue con el resto y al final lista cuáles fallaron.
+
+## Integrantes de las comisiones de Diputados
+
+```bash
+docker compose exec postgres psql -d cule -f /migraciones/0013_integrantes_comision.sql   # base local ya existente
+python apps/ingesta/cargar_integrantes_comisiones.py
+```
+
+Composición actual y autoridades de las comisiones permanentes, desde los datos abiertos de la HCDN (dataset
+`comisiones`). La Cámara no publica quiénes las integraron antes. Los dos archivos de integrantes escriben el nombre
+distinto ("FÉRNANDEZ MOLERO, D." y "FERNÁNDEZ MOLERO, Daiana"): se unen palabra por palabra. La migración 0013 suma
+también la vista `tramite.cobertura`, con la fecha más vieja y la más nueva de cada carga.
+
+## Ver la sección Comisiones en tu máquina
+
+La pantalla `/comisiones` (agenda de las dos cámaras, lista de comisiones de Diputados y la ficha de cada una) lee el
+esquema `tramite`, que por ahora solo está en el Postgres local. Para verla, el BFF va contra esa base sin SSL:
+
+```bash
+cd apps/bff && npm run build
+DATABASE_URL=postgresql://cule:cule@localhost:5432/cule DATABASE_SSL=false node dist/server.js
+cd apps/web && npm run dev          # http://localhost:5173/comisiones
+```
+
+La copia local tiene también el esquema `public`, así que el resto del sitio anda igual. Nada de esto se sube a
+Supabase todavía.
 
 ## Consultas útiles
 

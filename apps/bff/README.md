@@ -65,6 +65,10 @@ npm run dev
 curl "http://localhost:3000/api/votaciones/resumen?anios=2025,2026"
 ```
 
+Contra el Postgres local de docker-compose (no tiene SSL): `DATABASE_URL=postgresql://cule:cule@localhost:5432/cule` y
+`DATABASE_SSL=false`. Así se ve también `/api/comisiones` (agenda, lista y ficha de cada comisión), que lee el esquema
+`tramite`, por ahora solo local (ver `docs/recorrido-proyectos.md`).
+
 ## Deploy en Plesk
 
 En producción un solo proceso de Node sirve todo: `/api` y el front compilado (`apps/web/dist`).

@@ -11,11 +11,11 @@ import { normalizar } from "./formato";
 //   /poroteo, /datos, /acerca, ...   páginas fijas (el poroteo lee ?camara= y ?acta=)
 // Lo que no tiene página propia (años, bloque) viaja como parámetro: /senado?anios=2024,2025&bloque=...
 // El BFF (apps/bff/src/paginas.ts) reconoce las mismas rutas para armar el HTML de cada una.
-const PANTALLAS = ["tablero", "poroteo", "datos", "acerca", "proximamente", "contacto", "aviso-legal", "no-encontrada"] as const;
+const PANTALLAS = ["tablero", "comisiones", "poroteo", "datos", "acerca", "proximamente", "contacto", "aviso-legal", "no-encontrada"] as const;
 export type Pantalla = (typeof PANTALLAS)[number];
-const FIJAS: Pantalla[] = ["poroteo", "datos", "acerca", "proximamente", "contacto", "aviso-legal"];
+const FIJAS: Pantalla[] = ["comisiones", "poroteo", "datos", "acerca", "proximamente", "contacto", "aviso-legal"];
 
-type Parametro = "anios" | "camara" | "bloque" | "legislador" | "acta" | "ley" | "tema";
+type Parametro = "anios" | "camara" | "bloque" | "legislador" | "acta" | "ley" | "tema" | "comision";
 
 // Temas con página propia: muestran solo las secciones del tablero de ese tema.
 const TEMAS = ["costo", "leyes", "votaciones"] as const;
@@ -181,12 +181,31 @@ export type Cambios = Partial<Record<Parametro, string | null>>;
 // URL del tablero con solo los parámetros indicados cambiados (null los quita), para usar como href.
 export function urlConCambios(cambios: Cambios): string {
   const { parametros } = leerUbicacion(window.location.pathname, window.location.search);
+  aplicarCambios(parametros, cambios);
+  return urlDelTablero(parametros);
+}
+
+function aplicarCambios(parametros: URLSearchParams, cambios: Cambios) {
   for (const [nombre, valor] of Object.entries(cambios)) {
     if (valor === null) parametros.delete(nombre);
     else parametros.set(nombre, valor);
   }
-  return urlDelTablero(parametros);
 }
+
+// Lo mismo para una página fija con parámetros propios (como /comisiones?anios=...&comision=...): se queda en la página.
+function urlDeLaPaginaConCambios(cambios: Cambios): string {
+  const parametros = new URLSearchParams(window.location.search);
+  aplicarCambios(parametros, cambios);
+  const consulta = parametros.toString().replaceAll("%2C", ",");
+  return consulta ? `${window.location.pathname}?${consulta}` : window.location.pathname;
+}
+
+export function useUrlDeLaPagina(cambios: Cambios): string {
+  useUbicacion();
+  return urlDeLaPaginaConCambios(cambios);
+}
+
+export const cambiarAniosDeLaPagina = (anios: number[]) => navegar(urlDeLaPaginaConCambios({ anios: anios.join(",") }));
 
 export const cambiarLink = (cambios: Cambios) => navegar(urlConCambios(cambios));
 

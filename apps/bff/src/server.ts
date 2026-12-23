@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
 import path from "node:path";
 import { cacheDeLectura } from "./cache.js";
+import { comisionesRouter } from "./comisiones.js";
 import { contactoRouter } from "./contacto.js";
 import { descargasRouter } from "./descargas.js";
 import { FALTA_DATABASE_URL, pool } from "./db.js";
@@ -34,6 +35,7 @@ app.use("/api/gasto", gastoRouter);
 app.use("/api/leyes", leyesRouter);
 app.use("/api/presidencias", presidenciasRouter);
 app.use("/api/poroteo", poroteoRouter);
+app.use("/api/comisiones", comisionesRouter);
 app.use("/api/contacto", express.json({ limit: "20kb" }), contactoRouter);
 // Descargas (/datos/*.csv|json) y su catálogo (/api/datos).
 app.use(descargasRouter);

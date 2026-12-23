@@ -25,6 +25,7 @@ import {
 import { Acerca } from "./secciones/Acerca";
 import { Actividad } from "./secciones/Actividad";
 import { Bloques } from "./secciones/Bloques";
+import { Comisiones } from "./secciones/Comisiones";
 import { AvisoLegal } from "./secciones/AvisoLegal";
 import { Contacto } from "./secciones/Contacto";
 import { Datos } from "./secciones/Datos";
@@ -49,6 +50,7 @@ const ANIO_ACTUAL = anioActualArgentina();
 
 const MENU: { pantalla: Pantalla; nombre: string }[] = [
   { pantalla: "tablero", nombre: "Tablero" },
+  { pantalla: "comisiones", nombre: "Comisiones" },
   { pantalla: "poroteo", nombre: "Poroteo" },
   { pantalla: "datos", nombre: "Datos abiertos" },
   { pantalla: "acerca", nombre: "Acerca de" },
@@ -208,6 +210,7 @@ export function App() {
 
       <main>
         {pantalla === "tablero" && <Tablero />}
+        {pantalla === "comisiones" && <Comisiones />}
         {pantalla === "poroteo" && <Poroteo />}
         {pantalla === "datos" && <Datos />}
         {pantalla === "acerca" && <Acerca />}

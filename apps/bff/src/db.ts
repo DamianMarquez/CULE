@@ -7,7 +7,9 @@ if (FALTA_DATABASE_URL) {
   console.error("Falta la variable de entorno DATABASE_URL (cadena del Session pooler de Supabase).");
 }
 
-const conexion = { connectionString: databaseUrl, ssl: { rejectUnauthorized: false } };
+// Supabase exige SSL. El Postgres local de docker-compose no lo tiene: DATABASE_SSL=false para usarlo.
+const conSsl = process.env.DATABASE_SSL !== "false";
+const conexion = { connectionString: databaseUrl, ssl: conSsl ? { rejectUnauthorized: false } : false };
 
 // Las consultas del tablero solo leen: cada conexión queda en modo solo lectura, así un error de código no puede escribir en la base.
 export const pool = new pg.Pool({
