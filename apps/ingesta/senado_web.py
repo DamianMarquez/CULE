@@ -1,13 +1,14 @@
 """Pedidos al sitio del Senado (www.senado.gob.ar), que no tiene API: lo comparten las cargas que leen sus páginas.
 
-El sitio corta el acceso por seguridad si recibe muchos pedidos seguidos (responde 200 con una página propia que dice
-"No pudimos procesar su solicitud"). Por eso se pide de a uno, con pausa, y si igual lo corta se espera 15 minutos y
-se reintenta unas veces antes de rendirse.
+El sitio corta el acceso por seguridad si recibe muchos pedidos seguidos: responde 200 con una página propia que dice
+"No pudimos procesar su solicitud", o directamente corta la conexión o responde 403/429/5xx. Por eso se pide de a uno,
+con pausa, y si igual lo corta se espera y se reintenta. Cada carga puede cambiar la pausa, la espera y los reintentos
+(None = sin límite) asignando estas variables antes de pedir.
 """
 
 import re
 import time
-from datetime import date
+from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -19,8 +20,9 @@ SITIO = "https://www.senado.gob.ar"
 # De a un pedido y con pausa: el sitio corta el acceso si recibe muchos seguidos.
 PAUSA_SEGUNDOS = 2
 # Si igual lo corta, espera y reintenta unas veces antes de rendirse.
-ESPERA_TRAS_CORTE_MINUTOS = 15
-REINTENTOS_TRAS_CORTE = 4
+ESPERA_TRAS_CORTE_MINUTOS = 60
+REINTENTOS_TRAS_CORTE: int | None = 4
+ESTADOS_DE_CORTE = {403, 429, 500, 502, 503, 504}
 AVISO_DE_CORTE = "No pudimos procesar su solicitud"
 
 
@@ -88,20 +90,35 @@ def pedir(
     """Baja una página (POST si hay datos de formulario) o la lee de la caché. Sin archivo, no usa caché."""
     if archivo is not None and archivo.exists():
         return archivo.read_text(encoding="utf-8")
-    for intento in range(REINTENTOS_TRAS_CORTE + 1):
+    cortes, primer_corte = 0, None
+    while True:
         time.sleep(PAUSA_SEGUNDOS)
-        if datos is None:
-            respuesta = sesion.get(f"{SITIO}{ruta}", timeout=60, headers=USER_AGENT)
+        try:
+            if datos is None:
+                respuesta = sesion.get(f"{SITIO}{ruta}", timeout=60, headers=USER_AGENT)
+            else:
+                respuesta = sesion.post(f"{SITIO}{ruta}", data=datos, timeout=120, headers=USER_AGENT)
+        except (requests.ConnectionError, requests.Timeout) as error:
+            motivo = f"cortó la conexión ({type(error).__name__})"
         else:
-            respuesta = sesion.post(f"{SITIO}{ruta}", data=datos, timeout=120, headers=USER_AGENT)
-        respuesta.raise_for_status()
-        # El corte por seguridad llega con estado 200 y una página propia.
-        if AVISO_DE_CORTE not in respuesta.text:
-            break
-        if intento == REINTENTOS_TRAS_CORTE:
+            if respuesta.status_code in ESTADOS_DE_CORTE:
+                motivo = f"respondió {respuesta.status_code}"
+            elif AVISO_DE_CORTE in respuesta.text:  # el corte por seguridad llega con estado 200 y una página propia
+                motivo = "mostró la página de bloqueo"
+            else:
+                respuesta.raise_for_status()
+                break
+        cortes += 1
+        primer_corte = primer_corte or datetime.now()
+        if REINTENTOS_TRAS_CORTE is not None and cortes > REINTENTOS_TRAS_CORTE:
             raise CorteDelSitio(ruta)
-        print(f"  el Senado cortó el acceso; espero {ESPERA_TRAS_CORTE_MINUTOS} minutos y reintento...", flush=True)
+        print(f"  {datetime.now():%d/%m %H:%M} el Senado {motivo}; espero {ESPERA_TRAS_CORTE_MINUTOS} minutos y"
+              f" reintento (intento {cortes})", flush=True)
         time.sleep(ESPERA_TRAS_CORTE_MINUTOS * 60)
+    if primer_corte:
+        minutos = round((datetime.now() - primer_corte).total_seconds() / 60)
+        print(f"  {datetime.now():%d/%m %H:%M} el Senado volvió a responder, {minutos} minutos después del corte",
+              flush=True)
     if archivo is not None and guardar_en_cache:
         archivo.parent.mkdir(parents=True, exist_ok=True)
         archivo.write_text(respuesta.text, encoding="utf-8")

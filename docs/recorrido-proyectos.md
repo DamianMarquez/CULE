@@ -73,10 +73,12 @@ Dos pasos:
 2. **Ficha** de cada expediente, por defecto solo los proyectos de ley (`--tipos PL`; se pueden sumar `PD`, `PC`,
    `PR`...). Se guardan de a una.
 
-**El corte del Senado:** el sitio bloquea un rato a quien le hace muchos pedidos seguidos. El script pide de a uno con
-2 segundos de pausa; si igual lo cortan, espera 15 minutos y reintenta, hasta 4 veces. Si sigue cortado, se detiene
-sin perder nada: volvé a correr el mismo comando más tarde y sigue desde donde quedó (en el listado, desde la página
-siguiente a la última que bajó; en las fichas, con las que faltan). Para la carga
+**El corte del Senado:** el sitio bloquea un rato a quien le hace muchos pedidos seguidos (a veces con una página que
+dice "No pudimos procesar su solicitud", a veces cortando la conexión). El script pide de a uno con pausa (`--pausa`,
+2 segundos por defecto); si igual lo cortan, espera una hora (`--espera-corte`) y reintenta, **sin límite**, así que
+se puede dejar corriendo solo hasta que termine. Cada corte queda anotado con la hora y, cuando vuelve a responder,
+cuántos minutos pasaron. Con `--reintentos 4` se detiene después de 4 cortes seguidos. Si lo frenás, sigue desde
+donde quedó (en el listado, desde la página siguiente a la última que bajó; en las fichas, con las que faltan). Para la carga
 histórica conviene ir por tandas (`--anios 2020`, `--max-fichas 300`).
 
 **Para tenerlo al día** alcanza con correrlo seguido con `--desde` dos o tres años atrás: los listados viejos salen de

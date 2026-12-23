@@ -12,10 +12,10 @@ Las páginas del listado y las fichas se guardan de a una: si se corta, la próx
 siguiente a la última guardada y con las fichas que faltan. Una ficha ya bajada se vuelve
 a pedir solo si el proyecto sigue vivo (sin ley ni archivo, de los últimos 3 años) y pasaron --dias-refresco días.
 
-El sitio corta el acceso por seguridad si recibe muchos pedidos seguidos: se pide de a uno, con 2 segundos de pausa,
-y si igual lo corta se esperan 15 minutos y se reintenta (hasta 4 veces). Si sigue cortado, el script se detiene sin
-perder lo guardado: esperá un rato y volvé a correr el mismo comando. Un año entero son unas 50 páginas de listado y
-alrededor de un pedido por proyecto de ley.
+El sitio corta el acceso por seguridad si recibe muchos pedidos seguidos: se pide de a uno, con pausa (--pausa,
+2 segundos por defecto), y si igual lo corta (página de bloqueo, conexión cortada o 403/429/5xx) espera una hora
+(--espera-corte) y reintenta, sin límite salvo que pases --reintentos: se puede dejar corriendo solo. Cada corte y
+cuándo volvió a responder quedan anotados con la hora. Si lo frenás, lo guardado no se pierde.
 
 Los sitios .gob.ar suelen bloquear pedidos desde la nube: correlo desde tu computadora.
 
@@ -27,6 +27,7 @@ Uso (con el Postgres local andando: docker compose up -d):
   python apps/ingesta/cargar_tramite_senado.py --tipos PL PD        # fichas de ley y de declaración
   python apps/ingesta/cargar_tramite_senado.py --sin-fichas         # solo el listado
   python apps/ingesta/cargar_tramite_senado.py --rehacer            # vuelve a pedir listados y fichas ya guardados
+  python apps/ingesta/cargar_tramite_senado.py --anios 2024 --pausa 10 --espera-corte 60   # para dejarlo solo
   python apps/ingesta/cargar_tramite_senado.py --estado             # qué hay y qué falta por año, sin bajar nada
 
 Mientras corre muestra cada mes del listado y cada ficha, con cuántas van, cuántas faltan y el tiempo estimado.
@@ -47,6 +48,7 @@ from pathlib import Path
 import psycopg
 import requests
 
+import senado_web
 from senado_web import SITIO, CorteDelSitio, pedir
 from tramite_comun import (
     CELDA,
@@ -405,10 +407,20 @@ def main() -> None:
     parser.add_argument("--dias-refresco", type=int, default=7,
                         help="volver a pedir la ficha de un proyecto vivo si pasaron estos días (por defecto 7)")
     parser.add_argument("--rehacer", action="store_true", help="volver a pedir listados y fichas ya guardados")
+    parser.add_argument("--pausa", type=float, default=senado_web.PAUSA_SEGUNDOS,
+                        help=f"segundos entre pedidos (por defecto {senado_web.PAUSA_SEGUNDOS})")
+    parser.add_argument("--espera-corte", type=float, default=senado_web.ESPERA_TRAS_CORTE_MINUTOS,
+                        help=f"minutos de espera si el Senado corta (por defecto"
+                             f" {senado_web.ESPERA_TRAS_CORTE_MINUTOS})")
+    parser.add_argument("--reintentos", type=int,
+                        help="cuántas veces reintentar tras un corte antes de detenerse (por defecto, sin límite)")
     parser.add_argument("--estado", action="store_true",
                         help="mostrar qué hay y qué falta por año (todos, o los de --anios/--desde) sin bajar nada")
     args = parser.parse_args()
 
+    senado_web.PAUSA_SEGUNDOS = args.pausa
+    senado_web.ESPERA_TRAS_CORTE_MINUTOS = args.espera_corte
+    senado_web.REINTENTOS_TRAS_CORTE = args.reintentos
     hoy = date.today()
     pedidos = list(range(args.desde, hoy.year + 1)) if args.desde else sorted(args.anios or [hoy.year])
     if args.estado:

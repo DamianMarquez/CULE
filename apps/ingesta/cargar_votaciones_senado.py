@@ -12,7 +12,7 @@ El período parlamentario usa la numeración de Diputados (144 = marzo 2026 a fe
 la sesión preparatoria de fines de febrero ya es del período que empieza.
 
 El sitio del Senado corta el acceso por seguridad si recibe muchos pedidos seguidos: este script pide de a uno,
-con pausa; si igual lo cortan, espera 15 minutos y reintenta (hasta 4 veces) y después se detiene. Lo bajado queda en apps/ingesta/.cache/senado (años cerrados): esperá un rato
+con pausa; si igual lo cortan, espera una hora y reintenta (hasta 4 veces) y después se detiene. Lo bajado queda en apps/ingesta/.cache/senado (años cerrados): esperá un rato
 y volvé a correrlo, sigue desde donde quedó. Los sitios .gob.ar suelen bloquear la nube: correlo desde tu computadora.
 
 Uso:
