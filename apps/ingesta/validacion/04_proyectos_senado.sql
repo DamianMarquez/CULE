@@ -1,5 +1,5 @@
 -- Listado de los proyectos de ley del Senado (tipo PL), con lo que se pudo relacionar de cada uno.
--- "falta bajar la ficha" no es un error de la fuente: es la carga del Senado que todavía no llegó a ese expediente.
+-- "faltan los datos del trámite" no es un error de la fuente: es que todavía no se cargaron para ese expediente.
 with diputados as (
   select proyecto_id, expediente,
          ltrim(e[1], '0') || '-' || e[2] || '-' || case when length(e[3]) = 4 then e[3] else '20' || e[3] end as exp_diputados,
@@ -45,9 +45,9 @@ select s.anio,
        case when s.ley_numero is null then null when l.numero is not null then 'sí' else 'no' end as ley_esta_cargada,
        s.pen_resolucion as poder_ejecutivo,
        s.fecha_archivo as archivado,
-       case when s.ficha_bajada_en is null then 'falta bajar la ficha'
+       case when s.ficha_bajada_en is null and g.origen is null then 'faltan los datos del trámite'
             else concat_ws('; ',
-              case when s.autores is null or s.autores = '{}' then 'sin autores' end,
+              case when s.origen = 'S' and coalesce(s.autores, '{}') = '{}' then 'sin autores' end,
               case when g.origen is null then 'sin giro a comisión' end,
               case when g.fechas_cruzadas then 'salió de una comisión antes de entrar' end,
               case when s.expediente_hcd is not null and s.exp_diputados is null then 'expediente de Diputados con formato distinto' end,

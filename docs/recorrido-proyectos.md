@@ -86,6 +86,17 @@ histórica conviene ir por tandas (`--anios 2020`, `--max-fichas 300`).
 la caché y solo se vuelven a pedir las fichas de proyectos vivos (sin ley ni archivo, de los últimos 3 años) que no se
 miraron en los últimos 7 días (`--dias-refresco`).
 
+### Desde 2025, sin pedirle nada al sitio
+
+```bash
+python apps/ingesta/cargar_tramite_senado_prosecretaria.py
+```
+
+La Prosecretaría Parlamentaria del Senado publica en
+[GitHub](https://github.com/Prosecretaria-Parlamentaria-HSN/hsn-sistema-legislativo) los expedientes desde 2025, con giros,
+Órdenes del Día y número de ley, y los actualiza dos veces por día. Va a las mismas tablas y no pisa las fichas oficiales
+ya bajadas. No declara licencia: antes de publicar esos datos en el sitio, confirmarlo con ellos.
+
 ## Agenda de comisiones (pre sesiones)
 
 ```bash
