@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { anioActualArgentina, FUENTE_JSON, leerAnios, leerId, type Fuente } from "./comun.js";
 import { pool } from "./db.js";
+import { conFuentes } from "./fuentes.js";
 
 interface ResumenLeyes {
   anio: number;
@@ -53,38 +54,36 @@ const COLUMNAS_LEY = `
          l.articulos,
          l.termina_en_comuniquese as "terminaEnComuniquese",
          l.url_texto as "urlTexto",
-         ${FUENTE_JSON} as fuente`;
+         l.fuente_id as "fuenteId"`;
 
 const LEYES_DEL_ANIO = `
   select ${COLUMNAS_LEY}
     from ley l
-    join fuente f on f.id = l.fuente_id
    where ${ANIO_SANCION} = $1
    order by l.numero desc`;
 
 const LEY = `
   select ${COLUMNAS_LEY}
     from ley l
-    join fuente f on f.id = l.fuente_id
    where l.numero = $1`;
 
 const ULTIMAS_LEYES = `
   select ${COLUMNAS_LEY}
     from ley l
-    join fuente f on f.id = l.fuente_id
    order by l.fecha_sancion desc, l.numero desc
    limit $1`;
 
-// La usan /api y las páginas (paginas.ts). null si no está publicada.
-export async function buscarLey(numero: number): Promise<Ley | null> {
-  const { rows } = await pool.query<Ley>(LEY, [numero]);
-  return rows[0] ?? null;
+async function consultarLeyes(sql: string, parametros: unknown[]): Promise<Ley[]> {
+  const { rows } = await pool.query<Omit<Ley, "fuente"> & { fuenteId: number }>(sql, parametros);
+  return conFuentes(rows);
 }
 
-export async function ultimasLeyes(limite: number): Promise<Ley[]> {
-  const { rows } = await pool.query<Ley>(ULTIMAS_LEYES, [limite]);
-  return rows;
+// La usan /api y las páginas (paginas.ts). null si no está publicada.
+export async function buscarLey(numero: number): Promise<Ley | null> {
+  return (await consultarLeyes(LEY, [numero]))[0] ?? null;
 }
+
+export const ultimasLeyes = (limite: number) => consultarLeyes(ULTIMAS_LEYES, [limite]);
 
 const ACLARACION =
   "Leyes sancionadas por el Congreso y publicadas en el Boletín Oficial, por año de sanción. " +
@@ -125,8 +124,7 @@ leyesRouter.get("/", async (req, res) => {
     res.status(400).json({ error: "Parámetros inválidos. Uso: ?anio=2025" });
     return;
   }
-  const { rows: leyes } = await pool.query<Ley>(LEYES_DEL_ANIO, [anio[0]]);
-  res.json({ anio: anio[0], aclaracion: ACLARACION, leyes });
+  res.json({ anio: anio[0], aclaracion: ACLARACION, leyes: await consultarLeyes(LEYES_DEL_ANIO, [anio[0]]) });
 });
 
 // Ficha de una ley.

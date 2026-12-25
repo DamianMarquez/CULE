@@ -34,6 +34,7 @@ import psycopg
 import requests
 
 from cargar_gasto_congreso import guardar_fuente
+from resumenes import marcar_datos_nuevos
 from votaciones_comun import USER_AGENT, clave
 
 CKAN_DIPUTADOS = "https://datos.hcdn.gob.ar/api/3/action/package_show?id=legisladores"
@@ -281,6 +282,8 @@ def main() -> None:
             if not args.sin_guardar:
                 guardar(conexion, camara, mandatos)
             print(("" if args.sin_guardar else "guardado: ") + resumir(camara, mandatos, conexion is not None), flush=True)
+        if not args.sin_guardar:
+            marcar_datos_nuevos(conexion)
     finally:
         if conexion is not None:
             conexion.close()

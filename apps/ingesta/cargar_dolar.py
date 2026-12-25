@@ -25,6 +25,7 @@ import psycopg
 import requests
 
 from cargar_gasto_congreso import USER_AGENT, guardar_fuente, guardar_indicador
+from resumenes import marcar_datos_nuevos
 
 URL_BCRA = "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias"
 VARIABLE_A3500 = 5  # "Tipo de cambio mayorista de referencia"
@@ -139,6 +140,7 @@ def main() -> None:
         guardar_mensual(conexion, "oficial_a3500", FUENTE_OFICIAL, oficial)
         guardar_mensual(conexion, "blue", FUENTE_BLUE, blue)
         guardar_indicador(conexion, "dolar_oficial", FUENTE_OFICIAL, promediar_por_anio(oficial))
+        marcar_datos_nuevos(conexion)
 
 
 if __name__ == "__main__":
