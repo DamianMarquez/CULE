@@ -2,7 +2,7 @@
 -- la lista, autores que no aparecen entre quienes votaron. "veces" = en cuántas filas aparece ese valor.
 -- Una comisión puede faltar porque ya no existe o porque se escribe distinto. Un autor, porque es el Poder Ejecutivo, un
 -- senador o un particular, o porque nunca votó en las actas cargadas. "se_parece_a" muestra diputados cuyo nombre es el mismo
--- con más o menos nombres de pila: hay que confirmarlos a mano, porque puede haber homónimos.
+-- con más o menos palabras: hay que confirmarlos a mano, porque puede haber homónimos.
 with proyecto as (
   select ltrim(e[1], '0') || '-' || e[2] || '-' || case when length(e[3]) = 4 then e[3] else '20' || e[3] end as expediente
     from tramite.proyecto_diputados p
@@ -46,6 +46,8 @@ union all
 select 'Autor que no figura entre los diputados que votaron', autor, veces,
        (select string_agg(l.nombre, ' | ' order by l.nombre) from legislador l
          where l.camara = 'diputados'
-           and (starts_with(a.clave, l.nombre_clave || ' ') or starts_with(l.nombre_clave, a.clave || ' ')))
+           and l.nombre_clave like '% %' and a.clave like '% %'
+           and (string_to_array(a.clave, ' ') @> string_to_array(l.nombre_clave, ' ')
+                or string_to_array(a.clave, ' ') <@ string_to_array(l.nombre_clave, ' ')))
   from autor_suelto a
 order by 1, 3 desc, 2;
