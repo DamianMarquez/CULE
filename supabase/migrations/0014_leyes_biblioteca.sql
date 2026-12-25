@@ -10,9 +10,9 @@ create table tramite.ley_biblioteca (
   origen text not null,             -- D, S, PE, JGM
   numero int not null,
   anio int not null,
-  expediente_otra_camara text,      -- 'Expediente secundario' (ej. 73-S-2020); los dossiers de 2015 a 2017 no lo traen
+  expediente_otra_camara text,      -- ej. 73-S-2020; no todos los dossiers lo traen
   fecha_entrada date,
-  promulgacion text,                -- como figura: PROMULGACIÓN, PROMULGACIÓN PARCIAL, PROMULGACION POR CONSTITUCION, ...
+  promulgacion text,                -- como figura: PROMULGACIÓN, PROMULGACIÓN PARCIAL, ... 'VETO TOTAL' no es ley
   decreto text,
   url text not null                 -- PDF del dossier
 );
