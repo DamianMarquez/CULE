@@ -65,6 +65,8 @@ select extract(year from a.fecha)::int as anio,
        e.expedientes,
        e.como as como_se_unio,
        case when a.es_mocion then null
+            when e.como = 'Orden del Día y fecha' and a.expediente_diputados is not null
+              then 'el título nombra el expediente ' || a.expediente_diputados || ' y la Orden del Día lleva a otro'
             when e.id is not null then null
             when a.expediente_diputados is not null or a.es is not null or a.od_numero is not null
               then 'trae un número y no se encontró el proyecto'

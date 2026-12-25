@@ -40,7 +40,9 @@ with proyecto as (
     from tramite.dictamen_diputados group by 1
 ), resultados as (
   select proyecto_id, string_agg(distinct resultado, ' | ') as resultado, max(fecha) as ultimo, bool_or(fecha is null) as sin_fecha
-    from tramite.resultado_diputados group by 1
+    from tramite.resultado_diputados
+   where resultado is not null  -- la fuente trae filas con el dictamen y el resultado vacío
+   group by 1
 ), movimientos as (
   select proyecto_id, count(*) as cantidad from tramite.movimiento_diputados group by 1
 ), comisiones as (
