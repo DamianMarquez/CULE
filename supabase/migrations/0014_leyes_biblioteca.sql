@@ -7,7 +7,7 @@ create table tramite.ley_biblioteca (
   ley_numero int primary key,
   periodo int not null,             -- período legislativo del dossier
   camara text not null check (camara in ('diputados', 'senado')),  -- cámara por la que entró el proyecto
-  origen text not null,             -- D, S, PE, JGM
+  origen text not null,             -- D, S, PE, JGM, OV (oficiales varios)
   numero int not null,
   anio int not null,
   expediente_otra_camara text,      -- ej. 73-S-2020; no todos los dossiers lo traen

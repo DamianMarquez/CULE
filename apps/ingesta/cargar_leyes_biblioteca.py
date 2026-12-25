@@ -61,23 +61,27 @@ PAUSA_SEGUNDOS = 2
 # Encabezado y pie de cada página, que caen en cualquier parte de una ficha.
 MEMBRETE = re.compile(
     r"^.*(?:Tr[áa]mite Parlamentario de Leyes sancionadas durante|Departamento Gesti[óo]n Legislativa"
-    r"|Las Islas Malvinas, Georgias del Sur|^\s*\d+\s+VT: Versi[óo]n Taquigr[áa]fica).*$|^\s*\d{1,3}\s*$", re.I | re.M)
+    r"|Las Islas Malvinas, Georgias del Sur|^\s*\d+\s+VT: Versi[óo]n Taquigr[áa]fica|^\s*\d+\s+Versi[óo]n provisoria del Diario).*$"
+    r"|^\s*(?:\d{1,3}|Dossier Legislativo)\s*$", re.I | re.M)
 
 # La ficha de cada ley va de un "Proyecto de: ..." seguido de "Número:" al siguiente. El número de ley está en el título
 # y en el cierre ("PODER EJECUTIVO LEY Nº 27563"), y uno verifica al otro. El título va antes de la ficha, salvo en el
-# dossier 133, donde el texto del PDF lo deja en el medio.
+# dossier 133, donde el texto del PDF lo deja en el medio. Algún título viene sin los dos puntos: se lo reconoce por el
+# "TRÁMITE PARLAMENTARIO" que lleva arriba, para no confundirlo con el índice.
 COMIENZO = re.compile(r"^[ \t]*Proyecto\s+de:[^\n]*\n\s*Número:\s*\d", re.I | re.M)
 NUMERO_DE_LEY = r"(\d{2}\.?\d{3})\b"
 CIERRE = re.compile(
     rf"PODER\s+EJECUTIVO\s+(?:PROYECTO\s+DE\s+)?LEY\s+N[º°]\s*{NUMERO_DE_LEY}[^\n]*\n\s*([^\n]*)", re.I)
-TITULO = re.compile(rf"LEY\s+(?:N[º°]|N[ÚU]\s*MERO)\s*(?::\s*{NUMERO_DE_LEY}|{NUMERO_DE_LEY}\s*\Z)", re.I)
+TITULO = re.compile(
+    rf"LEY\s+(?:N[º°]|N[ÚU]\s*MERO)\s*:\s*{NUMERO_DE_LEY}"
+    rf"|TR[ÁA]MITE\s+PARLAMENTARIO\s+LEY\s+N[º°]\s*{NUMERO_DE_LEY}\s*\Z", re.I)
 
 EXPEDIENTE = re.compile(r"Número:\s*(\d+).{0,400}?Ingresado por:\s*([^\n]+).{0,300}?Año:\s*(\d{4})", re.I | re.S)
 FECHA_ENTRADA = re.compile(r"Fecha de entrada:\s*(\S+)", re.I)
 OTRA_CAMARA = re.compile(r"Expediente\s+(?:secundario|en\s+[^\n:]+):\s*(\d+)\s*-\s*([A-Z]+)\s*-\s*(\d{4})", re.I)
-DECRETO = re.compile(r"Decreto\s*:?\s*(?:N[º°]\s*:?)?\s*(\d[\d.]*(?:/\d+)?)", re.I)
+DECRETO = re.compile(r"Decreto\s*:?\s*(?:N[º°*`´]\s*:?)?\s*(\d[\d.]*(?:/\d+)?)", re.I)
 LARGO_DEL_CIERRE = 400  # caracteres en los que entran la promulgación, el decreto y su publicación
-FECHA_AL_FINAL = re.compile(r"[,\s]*\d{1,2}[-/].*$")
+SOBRA_EN_PROMULGACION = re.compile(r"^ITERACI[ÓO]N\s+\d+:\s*|[,\s]*\d{1,2}[-/].*$", re.I)
 # Encabezado de cada cámara ("ITERACIÓN 1: CÁMARA DE DIPUTADOS", "CÁMARA REVISORA: H. SENADO DE LA NACIÓN") o la línea
 # de Órdenes del Día, que es de la última cámara nombrada.
 CAMARA_U_ORDENES = re.compile(
@@ -124,13 +128,15 @@ def ley_del_titulo(texto: str) -> int | None:
 
 
 def camara_y_origen(ingresado_por: str) -> tuple[str, str]:
-    """'CÁMARA DE SENADORES' -> senado, S; 'DIPUTADOS P.E.' -> diputados, PE; 'DIPUTADOS JEFE DE GABINETE' -> diputados, JGM."""
+    """'CÁMARA DE SENADORES' -> senado, S; 'DIPUTADOS P.E.' -> diputados, PE; 'SENADO VARIOS' -> senado, OV."""
     texto = ingresado_por.upper()
     camara = "diputados" if "DIPUTADOS" in texto else "senado"
     if "GABINETE" in texto:
         return camara, "JGM"
     if "P.E" in texto or "EJECUTIVO" in texto:
         return camara, "PE"
+    if "VARIOS" in texto:
+        return camara, "OV"
     return camara, "D" if camara == "diputados" else "S"
 
 
@@ -186,7 +192,7 @@ def leer_fichas(texto: str) -> tuple[list[Ficha], list[str]]:
             expediente_otra_camara=(
                 f"{int(otra_camara[1])}-{otra_camara[2].upper()}-{otra_camara[3]}" if otra_camara else None),
             fecha_entrada=fecha_de(entrada[1]) if entrada else None,
-            promulgacion=FECHA_AL_FINAL.sub("", cierre[2]).strip() or None,
+            promulgacion=SOBRA_EN_PROMULGACION.sub("", cierre[2]).strip() or None,
             decreto=decreto[1].rstrip(".") if decreto else None,
             ordenes=ordenes_de(cuerpo[:cierre.start()]),
         ))
