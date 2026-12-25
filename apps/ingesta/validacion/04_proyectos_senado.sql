@@ -52,7 +52,7 @@ select s.anio,
               case when g.fechas_cruzadas then 'salió de una comisión antes de entrar' end,
               case when s.expediente_hcd is not null and s.exp_diputados is null then 'expediente de Diputados con formato distinto' end,
               case when s.exp_diputados is not null and p.origen is null then 'su expediente de Diputados no está cargado' end,
-              case when s.ley_numero is not null and l.numero is null then 'su ley no está cargada (anterior a 2010 o vetada)' end)
+              case when s.ley_numero is not null and l.numero is null then 'su ley no está cargada (anterior a 2010, vetada o muy nueva)' end)
        end as revisar
   from senado s
   left join pares p using (origen, numero, anio)

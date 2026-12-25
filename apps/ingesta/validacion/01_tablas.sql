@@ -13,6 +13,9 @@ select 'Mandatos', 'mandato', count(*), min(inicio), max(fin) from mandato
 union all
 select 'Leyes', 'ley', count(*), min(fecha_sancion), max(fecha_sancion) from ley
 union all
+select 'Leyes con su proyecto (Biblioteca del Congreso)', 'tramite.ley_biblioteca', count(*), min(fecha_entrada), max(fecha_entrada)
+  from tramite.ley_biblioteca
+union all
 select 'Proyectos de ley en Diputados', 'tramite.proyecto_diputados', count(*), min(publicacion_fecha), max(publicacion_fecha)
   from tramite.proyecto_diputados where tipo = 'LEY'
 union all

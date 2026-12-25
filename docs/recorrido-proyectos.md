@@ -9,21 +9,25 @@ queda en el Postgres local: qué se sube a Supabase se decide después.
 | --- | --- | --- | --- |
 | `cargar_tramite_diputados.py` | Proyectos desde 2008, giros, dictámenes, movimientos, resultados y períodos | Datos abiertos HCDN (CSV) | Un par de minutos |
 | `cargar_tramite_senado.py` | Expedientes del Senado y la ficha de cada proyecto de ley (giros con fechas, Órdenes del Día, sanción, ley, promulgación) | Sitio del Senado (páginas) | Minutos por año la primera vez (una página por proyecto, con pausa) |
+| `cargar_tramite_senado_prosecretaria.py` | Expedientes del Senado desde 2025, con giros, Órdenes del Día y número de ley | GitHub de la Prosecretaría Parlamentaria del Senado (JSON) | Segundos |
+| `cargar_leyes_biblioteca.py` | De qué proyecto salió cada ley, de marzo de 2015 a febrero de 2025 | Dossiers de la Biblioteca del Congreso (PDF) | Un par de minutos |
 | `cargar_agenda_comisiones.py` | Reuniones de comisión anunciadas y sesiones citadas, con temario | Agendas de Diputados y del Senado | Segundos |
 | `cargar_comisiones_diputados.py` | Partes de reunión de cada comisión de Diputados desde 2006 (qué proyectos vio y dictaminó, invitados, Órdenes del Día) y sus citaciones | Páginas de cada comisión en hcdn.gob.ar | Horas la primera vez (decenas de miles de páginas, retomable); después, minutos |
 
-Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrations/0011_tramite.sql) y
-[`0012_partes_comision.sql`](../supabase/migrations/0012_partes_comision.sql), con un comentario por columna. Cada carga anota en `tramite.carga` de dónde bajó los datos y cuándo.
+Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrations/0011_tramite.sql),
+[`0012_partes_comision.sql`](../supabase/migrations/0012_partes_comision.sql) y
+[`0014_leyes_biblioteca.sql`](../supabase/migrations/0014_leyes_biblioteca.sql), con un comentario por columna. Cada carga anota en `tramite.carga` de dónde bajó los datos y cuándo.
 
 ## Antes de empezar
 
 1. El Postgres local andando ([copia-local.md](copia-local.md)): `docker compose up -d` desde la raíz del repo.
-2. Si la base local ya existía antes de estas migraciones, sumale el esquema `tramite` (no borra nada; la 0012 va
-   después de la 0011):
+2. Si la base local ya existía antes de estas migraciones, sumale el esquema `tramite` (no borra nada; la 0012 y la
+   0014 van después de la 0011):
 
    ```bash
    docker compose exec postgres psql -d cule -f /migraciones/0011_tramite.sql
    docker compose exec postgres psql -d cule -f /migraciones/0012_partes_comision.sql
+   docker compose exec postgres psql -d cule -f /migraciones/0014_leyes_biblioteca.sql
    ```
 
 3. Las dependencias de Python de siempre: `pip install -r apps/ingesta/requirements.txt`.
@@ -96,6 +100,16 @@ La Prosecretaría Parlamentaria del Senado publica en
 [GitHub](https://github.com/Prosecretaria-Parlamentaria-HSN/hsn-sistema-legislativo) los expedientes desde 2025, con giros,
 Órdenes del Día y número de ley, y los actualiza dos veces por día. Va a las mismas tablas y no pisa las fichas oficiales
 ya bajadas. No declara licencia: antes de publicar esos datos en el sitio, confirmarlo con ellos.
+
+## De qué proyecto salió cada ley (2015 a febrero de 2025)
+
+```bash
+python apps/ingesta/cargar_leyes_biblioteca.py
+```
+
+Lee los [dossiers de la Biblioteca del Congreso](https://bcn.gob.ar/la-biblioteca/publicaciones/dossiers), un PDF por
+período legislativo (133 a 142), y guarda el expediente de cada ley en las dos cámaras, sus Órdenes del Día y cómo se
+promulgó. Si una ficha no cierra (el número de ley del título no es el del final), no la carga y la muestra para revisar.
 
 ## Agenda de comisiones (pre sesiones)
 

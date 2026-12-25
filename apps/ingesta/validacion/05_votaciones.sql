@@ -1,6 +1,7 @@
 -- Cada votación nominal y el proyecto que se le encontró leyendo el título del acta. Es un primer intento, sin guardar nada.
 -- Diputados: se busca el expediente, o el último dictamen con ese número de Orden del Día en los 2 años anteriores (la
--- numeración vuelve a empezar). Senado: el expediente, o la Orden del Día con su año. Las mociones no llevan proyecto.
+-- numeración vuelve a empezar). Senado: el expediente, o la Orden del Día con su año
+-- (en las leyes de 2015 a 2025, según la Biblioteca del Congreso). Las mociones no llevan proyecto.
 with acta as (
   select v.id, v.camara, v.acta_id, (v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::date as fecha, v.titulo, v.resultado,
          ltrim(e[1], '0') || '-' || e[2] || '-' || case when length(e[3]) = 4 then e[3] else '20' || e[3] end as expediente_diputados,
@@ -43,6 +44,21 @@ with acta as (
   union
   select a.id, o.origen || '-' || o.numero || '/' || o.anio, 'Orden del Día y año'
     from acta a join tramite.orden_del_dia_senado o on o.od_numero = a.od_numero and o.od_anio = a.od_anio
+   where a.camara = 'senado'
+  union
+  -- Leyes de 2015 a 2025: la Biblioteca del Congreso dice qué Órdenes del Día del Senado tuvo cada una.
+  select a.id, case b.camara when 'senado' then b.origen || '-' || b.numero || '/' || b.anio
+                             else b.numero || '-' || b.origen || '-' || b.anio end, 'Orden del Día de la ley'
+    from acta a
+    join tramite.ley_biblioteca_orden_del_dia o on o.camara = 'senado' and o.od_numero = a.od_numero and o.od_anio = a.od_anio
+    join tramite.ley_biblioteca b using (ley_numero)
+   where a.camara = 'senado'
+  union
+  select a.id, b.origen || '-' || b.numero || '/' || b.anio, 'expediente de la ley'
+    from acta a
+    join tramite.ley_biblioteca b
+      on b.camara = 'senado' and b.origen = a.es[1] and b.numero = a.es[2]::int
+     and b.anio = case when length(a.es[3]) = 4 then a.es[3]::int else 2000 + a.es[3]::int end
    where a.camara = 'senado'
 ), encontrado as (
   select id, count(distinct expediente) as cantidad, string_agg(distinct expediente, ', ') as expedientes,
