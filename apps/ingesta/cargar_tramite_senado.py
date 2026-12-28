@@ -28,7 +28,12 @@ Uso (con el Postgres local andando: docker compose up -d):
   python apps/ingesta/cargar_tramite_senado.py --sin-fichas         # solo el listado
   python apps/ingesta/cargar_tramite_senado.py --rehacer            # vuelve a pedir listados y fichas ya guardados
   python apps/ingesta/cargar_tramite_senado.py --anios 2024 --pausa 10 --espera-corte 60   # para dejarlo solo
+  python apps/ingesta/cargar_tramite_senado.py --votados --pausa 30 --reintentos 0   # solo lo que falta de las votaciones
   python apps/ingesta/cargar_tramite_senado.py --estado             # qué hay y qué falta por año, sin bajar nada
+
+Con --votados no recorre el listado: baja solo las fichas de los proyectos de ley que nombra una votación del Senado y que
+no están en ninguna otra fuente (Diputados, Biblioteca del Congreso, Prosecretaría Parlamentaria). Son poco más de cien.
+Con --reintentos 0 se detiene apenas el sitio corta.
 
 Mientras corre muestra cada mes del listado y cada ficha, con cuántas van, cuántas faltan y el tiempo estimado.
 
@@ -334,6 +339,11 @@ def guardar_listado(conexion: psycopg.Connection, expedientes: list[Expediente])
 def guardar_ficha(conexion: psycopg.Connection, clave: tuple[str, int, int, str], ficha: Ficha) -> None:
     with conexion.cursor() as cur:
         cur.execute(
+            "insert into tramite.expediente_senado (origen, numero, anio, tipo) values (%s, %s, %s, %s)"
+            " on conflict do nothing",
+            clave,
+        )
+        cur.execute(
             """
             update tramite.expediente_senado set
               origen_nombre = %s, tipo_nombre = %s, autores = %s, fecha_dado_cuenta = %s, dae = %s,
@@ -392,6 +402,36 @@ def fichas_pendientes(conexion: psycopg.Connection, anios: list[int], tipos: lis
     ).fetchall()
 
 
+def fichas_votadas(conexion: psycopg.Connection) -> list[tuple[str, int, int, str]]:
+    """Proyectos de ley que nombra el título de una votación del Senado desde 2010 y que no están en ninguna fuente. Los que
+    vienen sin tipo se dejan afuera: sin él no se puede armar la dirección de la ficha."""
+    return conexion.execute(
+        r"""
+        with nombrado as (
+          select distinct e[1] as origen, e[2]::int as numero,
+                 case when length(e[3]) = 4 then e[3]::int when e[3]::int >= 80 then 1900 + e[3]::int
+                      else 2000 + e[3]::int end as anio
+            from votacion v
+           cross join lateral regexp_matches(
+              upper(v.titulo), '\m([A-Z]{1,3})\s*-\s*(\d{1,5})\s*/\s*(\d{4}|\d{2})\s*-\s*PL\M', 'g') as e
+           where v.camara = 'senado' and v.fecha_hora >= '2010-01-01'
+        ), conocido as (
+          select origen, numero, anio from tramite.expediente_senado
+           where tipo = 'PL' and (ficha_bajada_en is not null or extracto is not null)
+          union
+          select origen, numero, anio from tramite.ley_biblioteca where camara = 'senado'
+          union
+          select s[2], s[1]::int, case when length(s[3]) = 4 then s[3]::int else 2000 + s[3]::int end
+            from tramite.proyecto_diputados
+           cross join lateral regexp_match(
+              upper(expediente_senado), '(\d+)\s*-\s*([A-Z]+)\s*-\s*(\d{4}|\d{2})\M') as s
+        )
+        select origen, numero, anio, 'PL' from (select * from nombrado except select * from conocido) x
+         order by anio, origen, numero
+        """
+    ).fetchall()
+
+
 def mostrar_estado(conexion: psycopg.Connection, anios: list[int] | None, tipos: list[str], dias_refresco: int) -> None:
     """Por año (de Mesa de Entradas): meses del listado ya cerrados en la caché, expedientes guardados, cuántos son de
     los tipos con ficha, cuántas fichas hay y cuántas faltan o toca refrescar."""
@@ -419,11 +459,30 @@ def mostrar_estado(conexion: psycopg.Connection, anios: list[int] | None, tipos:
           f"Faltan: fichas nunca bajadas más las de proyectos vivos bajadas hace más de {dias_refresco} días.")
 
 
+def cargar_listados(conexion: psycopg.Connection, sesion: requests.Session, anios: list[int], rehacer: bool) -> None:
+    hoy = date.today()
+    for anio in anios:
+        print(f"{anio}: listado de expedientes, mes por mes", flush=True)
+        total = 0
+        for mes in range(1, 13 if anio < hoy.year else hoy.month + 1):
+            expedientes = listado_del_mes(sesion, anio, mes, rehacer)
+            guardar_listado(conexion, expedientes)
+            total += len(expedientes)
+        print(f"{anio}: {total} expedientes en el listado", flush=True)
+    with conexion.cursor() as cur:
+        en_base = cur.execute("select count(*) from tramite.expediente_senado").fetchone()[0]
+        anotar_carga(cur, "senado_expedientes", "Senado de la Nación · Búsqueda de proyectos por Mesa de"
+                     " Entradas", f"{SITIO}{LISTADO}", en_base)
+    conexion.commit()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     anios = parser.add_mutually_exclusive_group()
     anios.add_argument("--anios", type=int, nargs="+", help="años a cargar (por defecto, el año en curso)")
     anios.add_argument("--desde", type=int, help="cargar desde ese año hasta hoy")
+    anios.add_argument("--votados", action="store_true",
+                       help="solo las fichas de los proyectos votados en el Senado que no están en otra fuente")
     parser.add_argument("--tipos", nargs="+", default=["PL"], help="tipos de expediente con ficha (por defecto PL)")
     parser.add_argument("--sin-fichas", action="store_true", help="solo el listado de expedientes")
     parser.add_argument("--max-fichas", type=int, help="cortar después de bajar esa cantidad de fichas")
@@ -452,23 +511,14 @@ def main() -> None:
         return
     with conectar() as conexion, requests.Session() as sesion:
         try:
-            for anio in pedidos:
-                print(f"{anio}: listado de expedientes, mes por mes", flush=True)
-                total = 0
-                for mes in range(1, 13 if anio < hoy.year else hoy.month + 1):
-                    expedientes = listado_del_mes(sesion, anio, mes, args.rehacer)
-                    guardar_listado(conexion, expedientes)
-                    total += len(expedientes)
-                print(f"{anio}: {total} expedientes en el listado", flush=True)
-            with conexion.cursor() as cur:
-                en_base = cur.execute("select count(*) from tramite.expediente_senado").fetchone()[0]
-                anotar_carga(cur, "senado_expedientes", "Senado de la Nación · Búsqueda de proyectos por Mesa de"
-                             " Entradas", f"{SITIO}{LISTADO}", en_base)
-            conexion.commit()
-
+            if not args.votados:
+                cargar_listados(conexion, sesion, pedidos, args.rehacer)
             if args.sin_fichas:
                 return
-            pendientes = fichas_pendientes(conexion, pedidos, args.tipos, args.dias_refresco, args.rehacer)
+            if args.votados:
+                pendientes = fichas_votadas(conexion)
+            else:
+                pendientes = fichas_pendientes(conexion, pedidos, args.tipos, args.dias_refresco, args.rehacer)
             if args.max_fichas is not None:
                 pendientes = pendientes[:args.max_fichas]
             print(f"Bajando {len(pendientes)} fichas ({', '.join(args.tipos)})...", flush=True)

@@ -1,7 +1,7 @@
 -- Listado de los proyectos de ley de Diputados, uno por fila, con lo que se pudo relacionar de cada uno.
 -- La columna "revisar" dice qué falta o qué no cierra; vacía = nada raro. No tener dictamen ni resultado no se marca, porque
--- la mayoría de los proyectos nunca avanza. "ley" sale del buscador de Diputados, de
--- la Biblioteca del Congreso (los vetos totales no se cuentan) o del Senado.
+-- la mayoría de los proyectos nunca avanza. Que falte su expediente del Senado tampoco se marca: se ve en las columnas.
+-- "ley" sale del buscador de Diputados, de la Biblioteca del Congreso (los vetos totales no se cuentan) o del Senado.
 with proyecto as (
   select p.*,
          ltrim(e[1], '0') || '-' || e[2] || '-' || case when length(e[3]) = 4 then e[3] else '20' || e[3] end as exp_diputados,
@@ -99,7 +99,6 @@ select extract(year from p.publicacion_fecha)::int as anio,
          case when r.ultimo < p.publicacion_fecha then 'resultado anterior a la presentación' end,
          case when r.sin_fecha then 'resultado sin fecha' end,
          case when r.resultado is not null and d.proyecto_id is null then 'tiene resultado y no tiene dictamen' end,
-         case when p.expediente_senado is not null and s.proyecto_id is null then 'su expediente del Senado no está cargado' end,
          case when r.resultado ilike '%sancionado%' and y.ley is null then 'sancionado, sin ley' end
        ) as revisar
   from proyecto p

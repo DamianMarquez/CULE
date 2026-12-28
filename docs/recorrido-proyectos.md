@@ -62,6 +62,7 @@ Lo que hay que saber de la fuente:
 python apps/ingesta/cargar_tramite_senado.py --anios 2024      # un año solo (para ir año por año)
 python apps/ingesta/cargar_tramite_senado.py --desde 2024      # listado y fichas de 2024 a hoy
 python apps/ingesta/cargar_tramite_senado.py --max-fichas 300  # para ir de a partes
+python apps/ingesta/cargar_tramite_senado.py --votados --pausa 30 --reintentos 0   # solo lo que falta de las votaciones
 python apps/ingesta/cargar_tramite_senado.py --estado          # qué hay y qué falta por año, sin bajar nada
 ```
 
