@@ -23,7 +23,7 @@ Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrat
 
 1. El Postgres local andando ([copia-local.md](copia-local.md)): `docker compose up -d` desde la raíz del repo.
 2. Si la base local ya existía antes de estas migraciones, sumale el esquema `tramite` (no borra nada; la 0012 y la
-   0014, 0015 y 0016 van después de la 0011):
+   0014 a la 0017 van después de la 0011):
 
    ```bash
    docker compose exec postgres psql -d cule -f /migraciones/0011_tramite.sql
@@ -31,6 +31,7 @@ Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrat
    docker compose exec postgres psql -d cule -f /migraciones/0014_leyes_biblioteca.sql
    docker compose exec postgres psql -d cule -f /migraciones/0015_leyes_buscador_diputados.sql
    docker compose exec postgres psql -d cule -f /migraciones/0016_giros_senado_repetidos.sql
+   docker compose exec postgres psql -d cule -f /migraciones/0017_ficha_senado_completa.sql
    ```
 
 3. Las dependencias de Python de siempre: `pip install -r apps/ingesta/requirements.txt`.

@@ -51,6 +51,7 @@ docker compose exec postgres psql -d cule -f /migraciones/0012_partes_comision.s
 docker compose exec postgres psql -d cule -f /migraciones/0014_leyes_biblioteca.sql
 docker compose exec postgres psql -d cule -f /migraciones/0015_leyes_buscador_diputados.sql
 docker compose exec postgres psql -d cule -f /migraciones/0016_giros_senado_repetidos.sql
+docker compose exec postgres psql -d cule -f /migraciones/0017_ficha_senado_completa.sql
 ```
 
 Si el puerto 5432 está ocupado (por ejemplo, un Postgres de Homebrew andando), frenalo con
