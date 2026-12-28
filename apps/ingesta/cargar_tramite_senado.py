@@ -157,11 +157,13 @@ def leer_ficha(pagina: str) -> Ficha:
     _, ficha.origen_nombre, ficha.tipo_nombre, *_ = principal[0] + [None, None]
 
     for _, filas in todas.get("Listado de Autores", []):
-        ficha.autores = [autor for celdas in filas for celda in celdas for autor in celda.split("\n") if autor]
+        # El apellido y el nombre vienen en renglones distintos: "Escudero" y ", Sonia Margarita".
+        ficha.autores = [autor for celdas in filas for celda in celdas
+                         for autor in re.sub(r"\s*\n\s*,\s*", ", ", celda).split("\n") if autor]
     for _, filas in todas.get("Fechas en Mesa de Entradas", []):
         if filas and len(filas[0]) >= 3:
             ficha.fecha_dado_cuenta = fecha_dia_mes_anio(filas[0][1])
-            ficha.dae = filas[0][2] or None
+            ficha.dae = filas[0][2].partition("\n")[0] or None
     for _, filas in todas.get("Fechas en Dirección Comisiones", []):
         if filas and len(filas[0]) >= 2:
             ficha.fecha_ingreso_comisiones = fecha_dia_mes_anio(filas[0][0])
@@ -361,10 +363,11 @@ def guardar_ficha(conexion: psycopg.Connection, clave: tuple[str, int, int, str]
             cur.execute(f"delete from tramite.{tabla} where (origen, numero, anio, tipo) = (%s, %s, %s, %s)", clave)
         cur.executemany(
             """
-            insert into tramite.giro_senado (origen, numero, anio, tipo, orden, comision, fecha_ingreso, fecha_egreso)
-            values (%s, %s, %s, %s, %s, %s, %s, %s) on conflict do nothing
+            insert into tramite.giro_senado (origen, numero, anio, tipo, posicion, orden, comision, fecha_ingreso,
+                                             fecha_egreso)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
-            [(*clave, *giro) for giro in ficha.giros],
+            [(*clave, i, *giro) for i, giro in enumerate(ficha.giros, 1)],
         )
         cur.executemany(
             """
@@ -527,7 +530,9 @@ def main() -> None:
                 ruta = f"/parlamentario/comisiones/verExp/{num}.{anio % 100:02d}/{origen}/{tipo}"
                 expediente = f"{tipo} {num}/{anio % 100:02d} ({origen})"
                 try:
-                    ficha = leer_ficha(pedir(sesion, ruta, None, False))
+                    # Las votadas se piden una sola vez: la página queda guardada por si hay que volver a leerla.
+                    archivo = CACHE_TRAMITE / "fichas" / f"{origen}-{num}-{anio}-{tipo}.html" if args.votados else None
+                    ficha = leer_ficha(pedir(sesion, ruta, archivo, True))
                 except ValueError as error:
                     print(f"  [{i}/{len(pendientes)}] {expediente}: {error}; la salteo", flush=True)
                     continue

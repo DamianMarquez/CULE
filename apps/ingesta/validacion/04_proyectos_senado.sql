@@ -23,7 +23,7 @@ with diputados as (
 ), pares as (
   select origen, numero, anio, string_agg(expediente, ', ' order by expediente) as expedientes from par group by 1, 2, 3
 ), giros as (
-  select origen, numero, anio, count(*) as cantidad, string_agg(comision, ' | ' order by orden) as comisiones,
+  select origen, numero, anio, count(*) as cantidad, string_agg(comision, ' | ' order by orden, posicion) as comisiones,
          bool_or(fecha_egreso < fecha_ingreso) as fechas_cruzadas
     from tramite.giro_senado where tipo = 'PL' group by 1, 2, 3
 ), ordenes as (

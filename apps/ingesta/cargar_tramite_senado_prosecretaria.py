@@ -97,10 +97,11 @@ def main() -> None:
             "delete from tramite.giro_senado where (origen, numero, anio, tipo) = (%s, %s, %s, %s)", list(nuevos))
         cur.executemany(
             """
-            insert into tramite.giro_senado (origen, numero, anio, tipo, orden, comision, fecha_ingreso, fecha_egreso)
-            values (%s, %s, %s, %s, %s, %s, %s, %s)
+            insert into tramite.giro_senado (origen, numero, anio, tipo, posicion, orden, comision, fecha_ingreso,
+                                             fecha_egreso)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
-            [(*c, *giro) for c, p in nuevos.items() for giro in giros_de(p)],
+            [(*c, i, *giro) for c, p in nuevos.items() for i, giro in enumerate(giros_de(p), 1)],
         )
         cur.executemany(
             """
