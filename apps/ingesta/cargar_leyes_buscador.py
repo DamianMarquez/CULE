@@ -34,7 +34,7 @@ INICIADO = re.compile(r"Iniciado en (Diputados|Senado)")
 Fila = tuple[int, int, str, str]  # ley, id del buscador, expediente y cámara de inicio
 
 
-def leer_resultado(resultado: str) -> Fila:
+def leer_resultado(resultado: str, archivo: str) -> Fila:
     # El número de ley y la cámara van en etiquetas propias: el título puede nombrar otras leyes.
     etiquetas = [texto_plano(e) for e in re.findall(r"<span[^>]*>([^<]*)</span>", resultado)]
     ley = next(filter(None, map(LEY.fullmatch, etiquetas)), None)
@@ -42,7 +42,7 @@ def leer_resultado(resultado: str) -> Fila:
     expediente = EXPEDIENTE.search(resultado)
     id_buscador = ID_BUSCADOR.search(resultado)
     if not (ley and iniciado and expediente and id_buscador):
-        raise ValueError(f"resultado que no reconozco: {' '.join(texto_plano(resultado).split())[:200]}")
+        raise ValueError(f"{archivo}: resultado que no reconozco: {' '.join(texto_plano(resultado).split())[:200]}")
     return int(ley[1].replace(".", "")), int(id_buscador[1]), expediente[1], iniciado[1].lower()
 
 
@@ -65,7 +65,7 @@ def main() -> None:
         if pagina in leidas:
             print(f"Revisar: {archivo.name} es la página {pagina}, igual que {leidas[pagina]}.")
         leidas[pagina] = archivo.name
-        filas |= {leer_resultado(resultado) for resultado in RESULTADO.findall(contenido)}
+        filas |= {leer_resultado(resultado, archivo.name) for resultado in RESULTADO.findall(contenido)}
     if not leidas:
         raise SystemExit(f"No encontré páginas con resultados (leyes-01.html, ...) en {args.carpeta}")
 
