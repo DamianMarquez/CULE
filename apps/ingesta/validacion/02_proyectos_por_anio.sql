@@ -15,6 +15,6 @@ select extract(year from p.publicacion_fecha)::int as anio,
   left join (select distinct proyecto_id from tramite.dictamen_diputados) d using (proyecto_id)
   left join (select distinct proyecto_id from tramite.movimiento_diputados) m using (proyecto_id)
   left join (select distinct proyecto_id from tramite.resultado_diputados where resultado is not null) r using (proyecto_id)
- where p.tipo = 'LEY'
+ where p.tipo in ('LEY', 'MENSAJE Y PROYECTO DE LEY')
  group by 1
  order by 1;

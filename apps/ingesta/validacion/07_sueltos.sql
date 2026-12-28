@@ -28,7 +28,7 @@ with proyecto as (
 ), autor as (
   select autor, trim(regexp_replace(translate(lower(autor), 'áéíóúüñ', 'aeiouun'), '[^a-z]+', ' ', 'g')) as clave
     from tramite.proyecto_diputados
-   where tipo = 'LEY' and autor is not null
+   where tipo in ('LEY', 'MENSAJE Y PROYECTO DE LEY') and autor is not null
 ), autor_suelto as (
   select autor, clave, count(*) as veces
     from autor where not exists (select 1 from legislador l where l.camara = 'diputados' and l.nombre_clave = autor.clave)

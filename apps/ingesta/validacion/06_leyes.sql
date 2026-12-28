@@ -34,7 +34,7 @@ with ficha as (
 ), sancionado as (
   select distinct r.fecha, p.expediente
     from tramite.resultado_diputados r join tramite.proyecto_diputados p using (proyecto_id)
-   where r.resultado ilike '%sancionado%' and r.fecha is not null and p.tipo = 'LEY'
+   where r.resultado ilike '%sancionado%' and r.fecha is not null and p.tipo in ('LEY', 'MENSAJE Y PROYECTO DE LEY')
 ), acta as (
   select (fecha_hora at time zone 'America/Argentina/Buenos_Aires')::date as fecha from votacion
 )

@@ -20,10 +20,10 @@ select 'Leyes con su proyecto (buscador de Diputados)', 'tramite.ley_buscador_di
   from tramite.ley_buscador_diputados
 union all
 select 'Proyectos de ley en Diputados', 'tramite.proyecto_diputados', count(*), min(publicacion_fecha), max(publicacion_fecha)
-  from tramite.proyecto_diputados where tipo = 'LEY'
+  from tramite.proyecto_diputados where tipo in ('LEY', 'MENSAJE Y PROYECTO DE LEY')
 union all
 select 'Otros proyectos en Diputados', 'tramite.proyecto_diputados', count(*), min(publicacion_fecha), max(publicacion_fecha)
-  from tramite.proyecto_diputados where tipo <> 'LEY'
+  from tramite.proyecto_diputados where tipo not in ('LEY', 'MENSAJE Y PROYECTO DE LEY')
 union all
 select 'Giros en Diputados (la fuente no trae fecha)', 'tramite.giro_diputados', count(*), null, null from tramite.giro_diputados
 union all

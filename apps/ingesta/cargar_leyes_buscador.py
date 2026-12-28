@@ -8,7 +8,7 @@ y él las lee. Con --abrir te va abriendo de a una las que faltan:
   3. Volvé a la Terminal y apretá Enter para la siguiente. Se puede cortar y seguir otro día.
 
 Va a la tabla tramite.ley_buscador_diputados (migración 0015_leyes_buscador_diputados.sql). Se puede correr las veces que
-haga falta, también con parte de las páginas: reemplaza todo lo anterior y avisa cuáles faltan.
+haga falta, también con parte de las páginas: suma lo nuevo a lo ya cargado y avisa cuáles faltan.
 
 Uso (con el Postgres local andando: docker compose up -d):
   python apps/ingesta/cargar_leyes_buscador.py --abrir         # abre en el navegador las páginas que faltan (sin base)
@@ -114,10 +114,10 @@ def main() -> None:
         return
 
     with conectar() as conexion, conexion.cursor() as cur:
-        cur.execute("truncate tramite.ley_buscador_diputados")
         cur.executemany(
             "insert into tramite.ley_buscador_diputados (ley_numero, id_buscador, expediente, camara_inicio)"
-            " values (%s, %s, %s, %s)",
+            " values (%s, %s, %s, %s) on conflict (ley_numero, id_buscador) do update set"
+            " expediente = excluded.expediente, camara_inicio = excluded.camara_inicio",
             list(lectura.filas),
         )
         anotar_carga(cur, "leyes_buscador_diputados", "Diputados · Buscador de proyectos", BUSCADOR, len(lectura.filas))

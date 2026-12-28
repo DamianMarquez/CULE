@@ -39,6 +39,12 @@ with acta as (
          ltrim(e[1], '0') || '-' || e[2] || '-' || case when length(e[3]) = 4 then e[3] else '20' || e[3] end as exp_diputados
     from tramite.proyecto_diputados p
    cross join lateral regexp_match(upper(p.expediente), '(\d+)\s*-\s*([A-Z]+)\s*-\s*(\d{4}|\d{2})\M') as e
+), proyecto_con_senado as (
+  -- Los proyectos de ley que pasaron por las dos cámaras: Diputados guarda el expediente que tuvieron en el Senado.
+  select distinct s[2] as origen, s[1]::int as numero, case when length(s[3]) = 4 then s[3]::int else 2000 + s[3]::int end as anio
+    from tramite.proyecto_diputados p
+   cross join lateral regexp_match(upper(p.expediente_senado), '(\d+)\s*-\s*([A-Z]+)\s*-\s*(\d{4}|\d{2})\M') as s
+   where p.tipo in ('LEY', 'MENSAJE Y PROYECTO DE LEY')
 ), orden_diputados as (
   select distinct d.numero, d.fecha, p.expediente
     from tramite.dictamen_diputados d join tramite.proyecto_diputados p using (proyecto_id)
@@ -74,6 +80,11 @@ with acta as (
     from nombrado n
     join tramite.ley_biblioteca b
       on b.camara = 'senado' and b.origen = n.origen and b.numero = n.numero and b.anio = n.anio
+   where coalesce(n.tipo, 'PL') = 'PL'
+  union
+  select n.id, n.origen || '-' || n.numero || '/' || n.anio, 'expediente del Senado, según Diputados'
+    from nombrado n
+    join proyecto_con_senado p on p.origen = n.origen and p.numero = n.numero and p.anio = n.anio
    where coalesce(n.tipo, 'PL') = 'PL'
 ), encontrado as (
   select id, count(distinct expediente) as cantidad, string_agg(distinct expediente, ', ') as expedientes,
