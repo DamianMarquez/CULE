@@ -34,11 +34,13 @@ with proyecto as (
   select ltrim(e[1], '0') || '-' || e[2] || '-' || e[3] as exp_diputados, null as exp_senado, ley_numero
     from tramite.ley_buscador_diputados
    cross join lateral regexp_match(upper(expediente), '(\d+)-([A-Z]+)-(\d{4})') as e
+   -- El buscador también da número a los vetos totales: desde 2010 vale solo si la ley existe.
+   where ley_numero in (select numero from ley) or ley_numero < (select min(numero) from ley)
   union all
   select case camara when 'diputados' then numero || '-' || origen || '-' || anio else expediente_otra_camara end,
          case camara when 'senado' then numero || '-' || origen || '-' || anio end, ley_numero
     from tramite.ley_biblioteca
-   where promulgacion not in ('VETO TOTAL', 'OBSERVACION TOTAL')
+   where coalesce(promulgacion, '') not in ('VETO TOTAL', 'OBSERVACION TOTAL')
 ), leyes as (
   select proyecto_id, string_agg(distinct ley, ', ') as ley
     from (select p.proyecto_id, c.ley_numero::text as ley from proyecto p join con_ley c on c.exp_diputados = p.exp_diputados
