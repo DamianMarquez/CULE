@@ -164,5 +164,8 @@ apps/ingesta/.cache/
 # Respuestas, páginas y descargas que el BFF genera una vez por versión de datos (apps/bff/pregenerado)
 apps/bff/pregenerado/
 
+# Páginas y planillas de las cámaras guardadas a mano (apps/ingesta/cargar_leyes_buscador.py)
+docs/sites/
+
 # Excel de validación (apps/ingesta/validar_datos.py)
 validacion-*.xlsx

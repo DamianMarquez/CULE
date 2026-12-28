@@ -11,6 +11,7 @@ queda en el Postgres local: qué se sube a Supabase se decide después.
 | `cargar_tramite_senado.py` | Expedientes del Senado y la ficha de cada proyecto de ley (giros con fechas, Órdenes del Día, sanción, ley, promulgación) | Sitio del Senado (páginas) | Minutos por año la primera vez (una página por proyecto, con pausa) |
 | `cargar_tramite_senado_prosecretaria.py` | Expedientes del Senado desde 2025, con giros, Órdenes del Día y número de ley | GitHub de la Prosecretaría Parlamentaria del Senado (JSON) | Segundos |
 | `cargar_leyes_biblioteca.py` | De qué proyecto salió cada ley, de marzo de 2015 a febrero de 2025 | Dossiers de la Biblioteca del Congreso (PDF) | Un par de minutos |
+| `cargar_leyes_buscador.py` | De qué proyecto salió cada ley, de 2010 a comienzos de 2015 | Buscador de Diputados (páginas guardadas a mano) | Segundos |
 | `cargar_agenda_comisiones.py` | Reuniones de comisión anunciadas y sesiones citadas, con temario | Agendas de Diputados y del Senado | Segundos |
 | `cargar_comisiones_diputados.py` | Partes de reunión de cada comisión de Diputados desde 2006 (qué proyectos vio y dictaminó, invitados, Órdenes del Día) y sus citaciones | Páginas de cada comisión en hcdn.gob.ar | Horas la primera vez (decenas de miles de páginas, retomable); después, minutos |
 
@@ -22,12 +23,13 @@ Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrat
 
 1. El Postgres local andando ([copia-local.md](copia-local.md)): `docker compose up -d` desde la raíz del repo.
 2. Si la base local ya existía antes de estas migraciones, sumale el esquema `tramite` (no borra nada; la 0012 y la
-   0014 van después de la 0011):
+   0014 y la 0015 van después de la 0011):
 
    ```bash
    docker compose exec postgres psql -d cule -f /migraciones/0011_tramite.sql
    docker compose exec postgres psql -d cule -f /migraciones/0012_partes_comision.sql
    docker compose exec postgres psql -d cule -f /migraciones/0014_leyes_biblioteca.sql
+   docker compose exec postgres psql -d cule -f /migraciones/0015_leyes_buscador_diputados.sql
    ```
 
 3. Las dependencias de Python de siempre: `pip install -r apps/ingesta/requirements.txt`.
@@ -110,6 +112,15 @@ python apps/ingesta/cargar_leyes_biblioteca.py
 Lee los [dossiers de la Biblioteca del Congreso](https://bcn.gob.ar/la-biblioteca/publicaciones/dossiers), un PDF por
 período legislativo (133 a 142), y guarda el expediente de cada ley en las dos cámaras, sus Órdenes del Día y cómo se
 promulgó. Si una ficha no cierra (el número de ley del título no es el del final), no la carga y la muestra para revisar.
+
+### Leyes de 2010 a comienzos de 2015
+
+El sitio de Diputados no acepta programas, así que las páginas de su buscador se guardan a mano y el script solo las lee.
+Cómo guardarlas está al comienzo de `cargar_leyes_buscador.py`; avisa qué páginas faltan.
+
+```bash
+python apps/ingesta/cargar_leyes_buscador.py
+```
 
 ## Agenda de comisiones (pre sesiones)
 
