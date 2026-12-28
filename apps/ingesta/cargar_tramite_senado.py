@@ -47,7 +47,7 @@ import re
 import sys
 import time
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import psycopg
@@ -161,6 +161,7 @@ def leer_ficha(pagina: str) -> Ficha:
         raise ValueError("la ficha no tiene el formato esperado (falta la tabla del expediente)")
     ficha = Ficha()
     _, ficha.origen_nombre, ficha.tipo_nombre, ficha.extracto, *_ = principal[0] + [None, None, None]
+    ficha.extracto = " ".join(ficha.extracto.split()) if ficha.extracto else None
 
     for _, filas in todas.get("Listado de Autores", []):
         # El apellido y el nombre vienen en renglones distintos: "Escudero" y ", Sonia Margarita".
@@ -187,7 +188,7 @@ def leer_ficha(pagina: str) -> Ficha:
     # La primera resolución está en la tabla "Resoluciones"; las siguientes, en tablas con el nombre de la cámara.
     for resumen, (encabezados, filas) in ((r, t) for r in ("Resoluciones", "DIPUTADOS", "SENADORES")
                                           for t in todas.get(r, [])):
-        camara = encabezados[0] if resumen == "Resoluciones" and encabezados else resumen
+        camara = encabezados[0] if resumen == "Resoluciones" and encabezados else resumen.replace("SENADORES", "SENADO")
         actual: dict[str, str] = {}
         for clave_, valor in pares(filas) + [("FECHA DE SANCION", "")]:  # el último cierra la resolución en curso
             if clave_ == "FECHA DE SANCION" and actual:
@@ -354,7 +355,8 @@ def guardar_listado(conexion: psycopg.Connection, expedientes: list[Expediente])
     conexion.commit()
 
 
-def guardar_ficha(conexion: psycopg.Connection, clave: tuple[str, int, int, str], ficha: Ficha) -> None:
+def guardar_ficha(conexion: psycopg.Connection, clave: tuple[str, int, int, str], ficha: Ficha,
+                  bajada_en: datetime) -> None:
     with conexion.cursor() as cur:
         cur.execute(
             "insert into tramite.expediente_senado (origen, numero, anio, tipo) values (%s, %s, %s, %s)"
@@ -369,14 +371,14 @@ def guardar_ficha(conexion: psycopg.Connection, clave: tuple[str, int, int, str]
               etapa_diputados = %s, ley_numero = %s, pen_resolucion = %s, pen_fecha = %s, decreto = %s,
               boletin_oficial_numero = %s, boletin_oficial_fecha = %s, fecha_caducidad = %s, ley_fecha_sancion = %s,
               pen_observaciones = %s, extracto = coalesce(%s, extracto),
-              fecha_mesa_entradas = coalesce(%s, fecha_mesa_entradas), ficha_bajada_en = now()
+              fecha_mesa_entradas = coalesce(%s, fecha_mesa_entradas), ficha_bajada_en = %s
              where (origen, numero, anio, tipo) = (%s, %s, %s, %s)
             """,
             (ficha.origen_nombre, ficha.tipo_nombre, ficha.autores, ficha.fecha_dado_cuenta, ficha.dae,
              ficha.fecha_ingreso_comisiones, ficha.fecha_dictamen_mesa_entradas, ficha.fecha_archivo,
              ficha.etapa_diputados, ficha.ley_numero, ficha.pen_resolucion, ficha.pen_fecha, ficha.decreto,
              ficha.boletin_oficial_numero, ficha.boletin_oficial_fecha, ficha.fecha_caducidad, ficha.ley_fecha_sancion,
-             ficha.pen_observaciones, ficha.extracto, ficha.fecha_mesa_entradas, *clave),
+             ficha.pen_observaciones, ficha.extracto, ficha.fecha_mesa_entradas, bajada_en, *clave),
         )
         for tabla in ("giro_senado", "resolucion_senado", "orden_del_dia_senado"):
             cur.execute(f"delete from tramite.{tabla} where (origen, numero, anio, tipo) = (%s, %s, %s, %s)", clave)
@@ -459,8 +461,14 @@ def releer_fichas(conexion: psycopg.Connection) -> None:
     archivos = sorted(FICHAS_VOTADAS.glob("*.html"))
     for archivo in archivos:
         origen, num, anio, tipo = archivo.stem.split("-")
-        guardar_ficha(conexion, (origen, int(num), int(anio), tipo), leer_ficha(archivo.read_text(encoding="utf-8")))
-    print(f"Listo: {len(archivos)} fichas leídas de nuevo.")
+        try:
+            ficha = leer_ficha(archivo.read_text(encoding="utf-8"))
+        except ValueError as error:
+            print(f"  {archivo.name}: {error}; la salteo")
+            continue
+        bajada_en = datetime.fromtimestamp(archivo.stat().st_mtime).astimezone()
+        guardar_ficha(conexion, (origen, int(num), int(anio), tipo), ficha, bajada_en)
+    print(f"Listo: {len(archivos)} páginas leídas de nuevo.")
 
 
 def mostrar_estado(conexion: psycopg.Connection, anios: list[int] | None, tipos: list[str], dias_refresco: int) -> None:
@@ -570,7 +578,7 @@ def main() -> None:
                 except ValueError as error:
                     print(f"  [{i}/{len(pendientes)}] {expediente}: {error}; la salteo", flush=True)
                     continue
-                guardar_ficha(conexion, (origen, num, anio, tipo), ficha)
+                guardar_ficha(conexion, (origen, num, anio, tipo), ficha, datetime.now().astimezone())
                 restante = (time.monotonic() - inicio) / i * (len(pendientes) - i)
                 print(f"  [{i}/{len(pendientes)}] {expediente}: {len(ficha.giros)} giros"
                       f"{f', ley {ficha.ley_numero}' if ficha.ley_numero else ''} · faltan {duracion(restante)}",
