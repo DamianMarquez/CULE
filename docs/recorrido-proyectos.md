@@ -116,11 +116,15 @@ promulgó. Si una ficha no cierra (el número de ley del título no es el del fi
 ### Leyes de 2010 a comienzos de 2015
 
 El sitio de Diputados no acepta programas, así que las páginas de su buscador se guardan a mano y el script solo las lee.
-Cómo guardarlas está al comienzo de `cargar_leyes_buscador.py`; avisa qué páginas faltan.
+Con `--abrir` te abre en el navegador, de a una, las que faltan; vos las guardás con Cmd+S en `docs/sites/leyes`.
 
 ```bash
-python apps/ingesta/cargar_leyes_buscador.py
+python apps/ingesta/cargar_leyes_buscador.py --abrir   # guardar las páginas
+python apps/ingesta/cargar_leyes_buscador.py           # cargarlas
 ```
+
+Es una carga de una sola vez: las leyes de 2015 a febrero de 2025 salen de la Biblioteca del Congreso, y las nuevas, de
+la Prosecretaría Parlamentaria del Senado.
 
 ## Agenda de comisiones (pre sesiones)
 
