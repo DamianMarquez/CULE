@@ -127,7 +127,11 @@ def main() -> None:
             except CorteDelSitio:
                 sys.exit(f"El Senado cortó el acceso en la O.D. {numero}/{anio}. Lo bajado quedó guardado: probá más"
                          " tarde con el mismo comando, que sigue desde ahí.")
-            guardar(conexion, anio, numero, expedientes)
+            try:
+                guardar(conexion, anio, numero, expedientes)
+            except psycopg.OperationalError:
+                sys.exit(f"Se cerró tu Postgres local en la O.D. {numero}/{anio} (no fue el Senado). Fijate que Docker esté"
+                         " abierto y corré el mismo comando, que sigue desde ahí.")
             print(f"  {nombre}: " + (", ".join(f"{o}-{n}/{a}-{t}" for o, n, a, t in sorted(expedientes))
                                      or "sin expedientes"), flush=True)
         with conexion.cursor() as cur:
