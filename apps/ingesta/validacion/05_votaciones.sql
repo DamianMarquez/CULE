@@ -31,9 +31,26 @@ with acta as (
    where a.camara = 'senado'
 ), proyecto as (
   select proyecto_id, p.expediente,
-         ltrim(e[1], '0') || '-' || e[2] || '-' || case when length(e[3]) = 4 then e[3] else '20' || e[3] end as exp_diputados
+         ltrim(e[1], '0') || '-' || e[2] || '-' || case when length(e[3]) = 4 then e[3] else '20' || e[3] end as exp_diputados,
+         ltrim(s[1], '0') || '-' || s[2] || '-' || case when length(s[3]) = 4 then s[3] else '20' || s[3] end as exp_senado,
+         titulo
     from tramite.proyecto_diputados p
    cross join lateral regexp_match(upper(p.expediente), '(\d+)\s*-\s*([A-Z]+)\s*-\s*(\d{4}|\d{2})\M') as e
+   cross join lateral regexp_match(upper(p.expediente_senado), '(\d+)\s*-\s*([A-Z]+)\s*-\s*(\d{4}|\d{2})\M') as s
+), renglon as (
+  -- La lista oficial de cada acta con sus proyectos. Si ninguno tiene ese número, puede ser el que tuvo en el Senado.
+  select a.id, a.fecha, l.orden, l.expediente as de_la_lista, l.titulo as titulo_lista, p.proyecto_id, p.expediente, p.titulo,
+         l.expediente is not distinct from a.expediente_diputados as esta_en_el_titulo
+    from acta a
+    join tramite.acta_diputados_expediente l using (acta_id)
+    join proyecto p on p.exp_diputados = l.expediente
+   where a.camara = 'diputados'
+  union all
+  select a.id, a.fecha, l.orden, l.expediente, l.titulo, p.proyecto_id, p.expediente, p.titulo, false
+    from acta a
+    join tramite.acta_diputados_expediente l using (acta_id)
+    join proyecto p on p.exp_senado = l.expediente
+   where a.camara = 'diputados' and l.expediente not in (select exp_diputados from proyecto where exp_diputados is not null)
 ), proyecto_con_senado as (
   -- Los proyectos de ley que pasaron por las dos cámaras: Diputados guarda el expediente que tuvieron en el Senado.
   select distinct s[2] as origen, s[1]::int as numero, case when length(s[3]) = 4 then s[3]::int else 2000 + s[3]::int end as anio
@@ -49,11 +66,7 @@ with acta as (
     from acta a join proyecto p on p.exp_diputados = a.expediente_diputados
    where a.camara = 'diputados'
   union
-  select a.id, p.expediente, 'lista oficial del acta', l.expediente
-    from acta a
-    join tramite.acta_diputados_expediente l using (acta_id)
-    join proyecto p on p.exp_diputados = l.expediente
-   where a.camara = 'diputados'
+  select id, expediente, 'lista oficial del acta', de_la_lista from renglon
   union
   select id, expediente, 'Orden del Día y fecha', null
     from (select a.id, o.expediente, o.fecha, max(o.fecha) over (partition by a.id) as ultima
@@ -113,26 +126,22 @@ with acta as (
             from candidato group by id, expediente) x
    group by 1
   having bool_or(en_lista)
-), renglon as (
-  select a.id, l.orden, l.expediente, l.titulo as titulo_lista, p.titulo as titulo_proyecto
-    from acta a
-    join tramite.acta_diputados_expediente l using (acta_id)
-    join (select exp_diputados, p.titulo from proyecto join tramite.proyecto_diputados p using (proyecto_id)) p
-      on p.exp_diputados = l.expediente
-   where a.camara = 'diputados'
 ), otro_tema as (
-  -- Algunas listas oficiales traen mal el número: se nota porque su título casi no comparte palabras (se comparan las
-  -- primeras 6 letras) con el del proyecto que tiene ese número. Con menos de 2 palabras no se puede saber.
-  select id, string_agg(expediente || ' es "' || left(titulo_proyecto, 120) || '" y el acta dice "' || left(titulo_lista, 120) || '"',
+  -- Algunas listas oficiales traen mal el número: su título casi no comparte palabras (se comparan las primeras 6 letras)
+  -- con el del proyecto que tiene ese número, que además no tuvo movimiento en Diputados ese día ni lo nombra el título.
+  -- Si solo difiere el título, lo que suele estar mal en la lista es el título.
+  select id, string_agg(de_la_lista || ' es "' || left(titulo, 120) || '" y el acta dice "' || left(titulo_lista, 120) || '"',
                         '; ' order by orden) as cuales
     from renglon r
    cross join lateral (
-      select count(*) as total, count(*) filter (where translate(lower(r.titulo_proyecto), 'áéíóúü', 'aeiouu') ~ ('\m' || palabra)) as en_comun
+      select count(*) as total, count(*) filter (where translate(lower(r.titulo), 'áéíóúü', 'aeiouu') ~ ('\m' || palabra)) as en_comun
         from (select distinct left(w, 6) as palabra
                 from regexp_split_to_table(translate(lower(r.titulo_lista), 'áéíóúü', 'aeiouu'), '[^a-zñ]+') as w
                where length(w) > 3 and w !~ '^(expediente|proyecto|regimen|nacional|nacion|argentin|modific|sobre|para|declar|articul|incorpor)') x
    ) y
-   where total >= 2 and en_comun < 0.2 * total
+   where total >= 2 and en_comun < 0.2 * total and not esta_en_el_titulo
+     and not exists (select from tramite.movimiento_diputados m
+                      where m.proyecto_id = r.proyecto_id and m.fecha between r.fecha - 1 and r.fecha + 1)
    group by id
 ), encontrado as (
   select id, count(distinct expediente) as cantidad, string_agg(distinct expediente, ', ') as expedientes,
