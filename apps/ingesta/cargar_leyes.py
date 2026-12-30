@@ -275,7 +275,7 @@ def main() -> None:
     contar(leyes)
     mostrar(leyes)
     if not args.sin_guardar:
-        with psycopg.connect(os.environ["DATABASE_URL"]) as conexion:
+        with psycopg.connect("postgresql://postgres.clilycloqclrnmpkoknc:ZxcvAsdf-12345678901@aws-0-us-west-2.pooler.supabase.com:5432/postgres") as conexion:
             guardar(conexion, leyes)
             refrescar_resumenes(conexion)
 

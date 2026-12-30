@@ -388,7 +388,7 @@ def main() -> None:
     parser.add_argument("--sin-guardar", action="store_true", help="solo bajar, unir y mostrar el resumen")
     args = parser.parse_args()
 
-    url = os.environ.get("DATABASE_URL")
+    url = "postgresql://postgres.clilycloqclrnmpkoknc:ZxcvAsdf-12345678901@aws-0-us-west-2.pooler.supabase.com:5432/postgres"
     if not args.sin_guardar and not url:
         raise SystemExit("Falta la variable DATABASE_URL (o usá --sin-guardar)")
     conexion = psycopg.connect(url) if url else None
