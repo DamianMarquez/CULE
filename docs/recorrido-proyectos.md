@@ -13,6 +13,7 @@ queda en el Postgres local: qué se sube a Supabase se decide después.
 | `cargar_ordenes_senado.py` | Qué proyectos trató cada Orden del Día votada en el Senado | Sitio del Senado (páginas) | Unas 3 horas la primera vez (una página por Orden del Día, con pausa) |
 | `cargar_leyes_biblioteca.py` | De qué proyecto salió cada ley, de marzo de 2015 a febrero de 2025 | Dossiers de la Biblioteca del Congreso (PDF) | Un par de minutos |
 | `cargar_leyes_buscador.py` | De qué proyecto salió cada ley, de 2010 a comienzos de 2015 | Buscador de Diputados (páginas guardadas a mano) | Segundos |
+| `cargar_actas_pdf_diputados.py` | Qué proyectos se votaron juntos en cada acta de Diputados que no los nombra en el título | PDF de las actas (guardados a mano) | Segundos |
 | `deducir_votaciones_diputados.py` | Qué proyecto se votó cuando el acta de Diputados solo dice el tema. Es una deducción nuestra, no un dato oficial | No baja nada: cruza la fecha de la sesión y el tema | Segundos |
 | `cargar_agenda_comisiones.py` | Reuniones de comisión anunciadas y sesiones citadas, con temario | Agendas de Diputados y del Senado | Segundos |
 | `cargar_comisiones_diputados.py` | Partes de reunión de cada comisión de Diputados desde 2006 (qué proyectos vio y dictaminó, invitados, Órdenes del Día) y sus citaciones | Páginas de cada comisión en hcdn.gob.ar | Horas la primera vez (decenas de miles de páginas, retomable); después, minutos |
@@ -25,7 +26,7 @@ Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrat
 
 1. El Postgres local andando ([copia-local.md](copia-local.md)): `docker compose up -d` desde la raíz del repo.
 2. Si la base local ya existía antes de estas migraciones, sumale el esquema `tramite` (no borra nada; la 0012 y la
-   0014 a la 0018 van después de la 0011):
+   0014 a la 0019 van después de la 0011):
 
    ```bash
    docker compose exec postgres psql -d cule -f /migraciones/0011_tramite.sql
@@ -35,6 +36,7 @@ Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrat
    docker compose exec postgres psql -d cule -f /migraciones/0016_giros_senado_repetidos.sql
    docker compose exec postgres psql -d cule -f /migraciones/0017_ficha_senado_completa.sql
    docker compose exec postgres psql -d cule -f /migraciones/0018_votaciones_deducidas.sql
+   docker compose exec postgres psql -d cule -f /migraciones/0019_actas_pdf_diputados.sql
    ```
 
 3. Las dependencias de Python de siempre: `pip install -r apps/ingesta/requirements.txt`.

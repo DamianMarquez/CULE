@@ -37,7 +37,7 @@ SIN_NUMERO = {"solo título", "nombra una ley"}
 SIN_TEMA = re.compile(
     rf"\b\d{{1,2}} de (?:{'|'.join(MESES)})(?: del? \d{{4}})?"
     r"|\b\d{1,5}\s*-\s*[a-z]{1,4}\s*-\s*\d{2,4}\b"
-    r"|\b(?:o\.?\s?d\.?|orden(?:es)? del d[ií]a)\s*(?:n[°º.]*\s*)?\d+",
+    r"|\b(?:o\.?\s?d\.?|[oó]rden(?:es)? del d[ií]a)\s*(?:n[°º.]*\s*)?\d+",
     re.I,
 )
 # Palabras del trámite y del idioma, que no dicen de qué trata el proyecto.
