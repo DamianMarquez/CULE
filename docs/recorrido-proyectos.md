@@ -9,21 +9,32 @@ queda en el Postgres local: qué se sube a Supabase se decide después.
 | --- | --- | --- | --- |
 | `cargar_tramite_diputados.py` | Proyectos desde 2008, giros, dictámenes, movimientos, resultados y períodos | Datos abiertos HCDN (CSV) | Un par de minutos |
 | `cargar_tramite_senado.py` | Expedientes del Senado y la ficha de cada proyecto de ley (giros con fechas, Órdenes del Día, sanción, ley, promulgación) | Sitio del Senado (páginas) | Minutos por año la primera vez (una página por proyecto, con pausa) |
+| `cargar_tramite_senado_prosecretaria.py` | Expedientes del Senado desde 2025, con giros, Órdenes del Día y número de ley | GitHub de la Prosecretaría Parlamentaria del Senado (JSON) | Segundos |
+| `cargar_ordenes_senado.py` | Qué proyectos trató cada Orden del Día votada en el Senado | Sitio del Senado (páginas) | Unas 3 horas la primera vez (una página por Orden del Día, con pausa) |
+| `cargar_leyes_biblioteca.py` | De qué proyecto salió cada ley, de marzo de 2015 a febrero de 2025 | Dossiers de la Biblioteca del Congreso (PDF) | Un par de minutos |
+| `cargar_leyes_buscador.py` | De qué proyecto salió cada ley, de 2010 a comienzos de 2015 | Buscador de Diputados (páginas guardadas a mano) | Segundos |
+| `cargar_expedientes_de_actas.py` | Qué proyectos se votaron en cada acta de Diputados | Páginas de las actas que ya bajó `cargar_votaciones_diputados.py` | Segundos |
 | `cargar_agenda_comisiones.py` | Reuniones de comisión anunciadas y sesiones citadas, con temario | Agendas de Diputados y del Senado | Segundos |
 | `cargar_comisiones_diputados.py` | Partes de reunión de cada comisión de Diputados desde 2006 (qué proyectos vio y dictaminó, invitados, Órdenes del Día) y sus citaciones | Páginas de cada comisión en hcdn.gob.ar | Horas la primera vez (decenas de miles de páginas, retomable); después, minutos |
 
-Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrations/0011_tramite.sql) y
-[`0012_partes_comision.sql`](../supabase/migrations/0012_partes_comision.sql), con un comentario por columna. Cada carga anota en `tramite.carga` de dónde bajó los datos y cuándo.
+Las tablas están en [`supabase/migrations/0011_tramite.sql`](../supabase/migrations/0011_tramite.sql),
+[`0012_partes_comision.sql`](../supabase/migrations/0012_partes_comision.sql) y
+[`0014_leyes_biblioteca.sql`](../supabase/migrations/0014_leyes_biblioteca.sql), con un comentario por columna. Cada carga anota en `tramite.carga` de dónde bajó los datos y cuándo.
 
 ## Antes de empezar
 
 1. El Postgres local andando ([copia-local.md](copia-local.md)): `docker compose up -d` desde la raíz del repo.
-2. Si la base local ya existía antes de estas migraciones, sumale el esquema `tramite` (no borra nada; la 0012 va
-   después de la 0011):
+2. Si la base local ya existía antes de estas migraciones, sumale el esquema `tramite` (no borra nada; la 0012 y la
+   0014 a la 0018 van después de la 0011):
 
    ```bash
    docker compose exec postgres psql -d cule -f /migraciones/0011_tramite.sql
    docker compose exec postgres psql -d cule -f /migraciones/0012_partes_comision.sql
+   docker compose exec postgres psql -d cule -f /migraciones/0014_leyes_biblioteca.sql
+   docker compose exec postgres psql -d cule -f /migraciones/0015_leyes_buscador_diputados.sql
+   docker compose exec postgres psql -d cule -f /migraciones/0016_giros_senado_repetidos.sql
+   docker compose exec postgres psql -d cule -f /migraciones/0017_ficha_senado_completa.sql
+   docker compose exec postgres psql -d cule -f /migraciones/0018_expedientes_de_actas.sql
    ```
 
 3. Las dependencias de Python de siempre: `pip install -r apps/ingesta/requirements.txt`.
@@ -56,6 +67,7 @@ Lo que hay que saber de la fuente:
 python apps/ingesta/cargar_tramite_senado.py --anios 2024      # un año solo (para ir año por año)
 python apps/ingesta/cargar_tramite_senado.py --desde 2024      # listado y fichas de 2024 a hoy
 python apps/ingesta/cargar_tramite_senado.py --max-fichas 300  # para ir de a partes
+python apps/ingesta/cargar_tramite_senado.py --votados --pausa 30 --reintentos 0   # solo lo que falta de las votaciones
 python apps/ingesta/cargar_tramite_senado.py --estado          # qué hay y qué falta por año, sin bajar nada
 ```
 
@@ -85,6 +97,40 @@ histórica conviene ir por tandas (`--anios 2020`, `--max-fichas 300`).
 **Para tenerlo al día** alcanza con correrlo seguido con `--desde` dos o tres años atrás: los listados viejos salen de
 la caché y solo se vuelven a pedir las fichas de proyectos vivos (sin ley ni archivo, de los últimos 3 años) que no se
 miraron en los últimos 7 días (`--dias-refresco`).
+
+### Desde 2025, sin pedirle nada al sitio
+
+```bash
+python apps/ingesta/cargar_tramite_senado_prosecretaria.py
+```
+
+La Prosecretaría Parlamentaria del Senado publica en
+[GitHub](https://github.com/Prosecretaria-Parlamentaria-HSN/hsn-sistema-legislativo) los expedientes desde 2025, con giros,
+Órdenes del Día y número de ley, y los actualiza dos veces por día. Va a las mismas tablas y no pisa las fichas oficiales
+ya bajadas. No declara licencia: antes de publicar esos datos en el sitio, confirmarlo con ellos.
+
+## De qué proyecto salió cada ley (2015 a febrero de 2025)
+
+```bash
+python apps/ingesta/cargar_leyes_biblioteca.py
+```
+
+Lee los [dossiers de la Biblioteca del Congreso](https://bcn.gob.ar/la-biblioteca/publicaciones/dossiers), un PDF por
+período legislativo (133 a 142), y guarda el expediente de cada ley en las dos cámaras, sus Órdenes del Día y cómo se
+promulgó. Si una ficha no cierra (el número de ley del título no es el del final), no la carga y la muestra para revisar.
+
+### Leyes de 2010 a comienzos de 2015
+
+El sitio de Diputados no acepta programas, así que las páginas de su buscador se guardan a mano y el script solo las lee.
+Con `--abrir` te abre en el navegador, de a una, las que faltan; vos las guardás con Cmd+S en `docs/sites/leyes`.
+
+```bash
+python apps/ingesta/cargar_leyes_buscador.py --abrir   # guardar las páginas
+python apps/ingesta/cargar_leyes_buscador.py           # cargarlas
+```
+
+Es una carga de una sola vez: las leyes de 2015 a febrero de 2025 salen de la Biblioteca del Congreso, y las nuevas, de
+la Prosecretaría Parlamentaria del Senado.
 
 ## Agenda de comisiones (pre sesiones)
 

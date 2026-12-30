@@ -28,7 +28,12 @@ Uso (con el Postgres local andando: docker compose up -d):
   python apps/ingesta/cargar_tramite_senado.py --sin-fichas         # solo el listado
   python apps/ingesta/cargar_tramite_senado.py --rehacer            # vuelve a pedir listados y fichas ya guardados
   python apps/ingesta/cargar_tramite_senado.py --anios 2024 --pausa 10 --espera-corte 60   # para dejarlo solo
+  python apps/ingesta/cargar_tramite_senado.py --votados --pausa 30 --reintentos 0   # solo lo que falta de las votaciones
   python apps/ingesta/cargar_tramite_senado.py --estado             # qué hay y qué falta por año, sin bajar nada
+
+Con --votados no recorre el listado: baja solo las fichas de los proyectos de ley que nombra una votación del Senado y que
+no están en ninguna otra fuente (Diputados, Biblioteca del Congreso, Prosecretaría Parlamentaria). Son poco más de cien.
+Con --reintentos 0 se detiene apenas el sitio corta. Las páginas quedan en la caché: --releer las lee de nuevo sin pedirlas.
 
 Mientras corre muestra cada mes del listado y cada ficha, con cuántas van, cuántas faltan y el tiempo estimado.
 
@@ -42,7 +47,7 @@ import re
 import sys
 import time
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import psycopg
@@ -62,6 +67,7 @@ from tramite_comun import (
 from votaciones_comun import CACHE
 
 CACHE_TRAMITE = CACHE / "senado_tramite"
+FICHAS_VOTADAS = CACHE_TRAMITE / "fichas"
 BUSQUEDA = "/parlamentario/parlamentaria/"
 LISTADO = "/parlamentario/parlamentaria/fechaMesa"
 FICHA = re.compile(r"/parlamentario/comisiones/verExp/(\d+)\.(\d{2})/([A-Z0-9]+)/([A-Z0-9]+)")
@@ -87,16 +93,21 @@ class Expediente:
 class Ficha:
     origen_nombre: str | None = None
     tipo_nombre: str | None = None
+    extracto: str | None = None
+    fecha_mesa_entradas: date | None = None
     autores: list[str] = field(default_factory=list)
     fecha_dado_cuenta: date | None = None
     dae: str | None = None
     fecha_ingreso_comisiones: date | None = None
     fecha_dictamen_mesa_entradas: date | None = None
     fecha_archivo: date | None = None
+    fecha_caducidad: date | None = None
     etapa_diputados: str | None = None
     ley_numero: int | None = None
+    ley_fecha_sancion: date | None = None
     pen_resolucion: str | None = None
     pen_fecha: date | None = None
+    pen_observaciones: str | None = None
     decreto: str | None = None
     boletin_oficial_numero: str | None = None
     boletin_oficial_fecha: date | None = None
@@ -149,14 +160,19 @@ def leer_ficha(pagina: str) -> Ficha:
     if not principal:
         raise ValueError("la ficha no tiene el formato esperado (falta la tabla del expediente)")
     ficha = Ficha()
-    _, ficha.origen_nombre, ficha.tipo_nombre, *_ = principal[0] + [None, None]
+    _, ficha.origen_nombre, ficha.tipo_nombre, ficha.extracto, *_ = principal[0] + [None, None, None]
+    ficha.extracto = " ".join(ficha.extracto.split()) if ficha.extracto else None
 
     for _, filas in todas.get("Listado de Autores", []):
-        ficha.autores = [autor for celdas in filas for celda in celdas for autor in celda.split("\n") if autor]
+        # El apellido y el nombre vienen en renglones distintos: "Escudero" y ", Sonia Margarita".
+        ficha.autores = [autor for celdas in filas for celda in celdas
+                         for autor in re.sub(r"\s*\n\s*,\s*", ", ", celda).split("\n") if autor]
     for _, filas in todas.get("Fechas en Mesa de Entradas", []):
-        if filas and len(filas[0]) >= 3:
-            ficha.fecha_dado_cuenta = fecha_dia_mes_anio(filas[0][1])
-            ficha.dae = filas[0][2] or None
+        # Si el expediente volvió a entrar hay varias filas, de la más nueva a la más vieja: vale el primer ingreso.
+        if filas and len(filas[-1]) >= 3:
+            ficha.fecha_mesa_entradas = fecha_dia_mes_anio(filas[-1][0])
+            ficha.fecha_dado_cuenta = fecha_dia_mes_anio(filas[-1][1])
+            ficha.dae = filas[-1][2].partition("\n")[0] or None
     for _, filas in todas.get("Fechas en Dirección Comisiones", []):
         if filas and len(filas[0]) >= 2:
             ficha.fecha_ingreso_comisiones = fecha_dia_mes_anio(filas[0][0])
@@ -169,8 +185,10 @@ def leer_ficha(pagina: str) -> Ficha:
                                 fecha_dia_mes_anio(celdas[2]) if len(celdas) > 2 else None))
     for _, filas in todas.get("Etapa Diputado", []):
         ficha.etapa_diputados = " · ".join(c for celdas in filas for c in celdas if c) or None
-    for encabezados, filas in todas.get("Resoluciones", []):
-        camara = encabezados[0] if encabezados else None
+    # La primera resolución está en la tabla "Resoluciones"; las siguientes, en tablas con el nombre de la cámara.
+    for resumen, (encabezados, filas) in ((r, t) for r in ("Resoluciones", "DIPUTADOS", "SENADORES")
+                                          for t in todas.get(r, [])):
+        camara = encabezados[0] if resumen == "Resoluciones" and encabezados else resumen.replace("SENADORES", "SENADO")
         actual: dict[str, str] = {}
         for clave_, valor in pares(filas) + [("FECHA DE SANCION", "")]:  # el último cierra la resolución en curso
             if clave_ == "FECHA DE SANCION" and actual:
@@ -180,10 +198,13 @@ def leer_ficha(pagina: str) -> Ficha:
                 actual = {}
             actual[clave_] = valor
     for _, filas in todas.get("SANCION DE LEY", []):
-        ficha.ley_numero = numero(dict(pares(filas)).get("NUMERO DE LEY")) or ficha.ley_numero
+        sancion = dict(pares(filas))
+        ficha.ley_numero = numero(sancion.get("NUMERO DE LEY")) or ficha.ley_numero
+        ficha.ley_fecha_sancion = fecha_dia_mes_anio(sancion.get("FECHA DE SANCION", "")) or ficha.ley_fecha_sancion
     for _, filas in todas.get("PODER EJECUTIVO DE LA NACION", []):
         pen = dict(pares(filas))
         ficha.pen_resolucion = pen.get("RESOLUCION") or None
+        ficha.pen_observaciones = pen.get("OBSERVACIONES") or None
         ficha.pen_fecha = fecha_dia_mes_anio(pen.get("FECHA", ""))
         ficha.decreto = pen.get("DECRETO NUMERO") or None
         ficha.boletin_oficial_numero = pen.get("BOLETIN OFICIAL NUMERO") or None
@@ -195,6 +216,9 @@ def leer_ficha(pagina: str) -> Ficha:
                 ficha.ordenes_del_dia.append((int(od[1]), anio_completo(od[2]),
                                               fecha_dia_mes_anio(celdas[1]) if len(celdas) > 1 else None,
                                               celdas[2] if len(celdas) > 2 and celdas[2] else None))
+    ficha.resoluciones.sort(key=lambda resolucion: resolucion[1] or date.max)
+    caducidad = re.search(r"EL EXPEDIENTE CADUCO EL\s*(\d{2}-\d{2}-\d{4})", pagina)
+    ficha.fecha_caducidad = fecha_dia_mes_anio(caducidad[1]) if caducidad else None
     archivo = re.search(r"ENVIADO AL ARCHIVO\s*:\s*(\d{2}-\d{2}-\d{4})", pagina)
     ficha.fecha_archivo = fecha_dia_mes_anio(archivo[1]) if archivo else None
     return ficha
@@ -331,30 +355,40 @@ def guardar_listado(conexion: psycopg.Connection, expedientes: list[Expediente])
     conexion.commit()
 
 
-def guardar_ficha(conexion: psycopg.Connection, clave: tuple[str, int, int, str], ficha: Ficha) -> None:
+def guardar_ficha(conexion: psycopg.Connection, clave: tuple[str, int, int, str], ficha: Ficha,
+                  bajada_en: datetime) -> None:
     with conexion.cursor() as cur:
+        cur.execute(
+            "insert into tramite.expediente_senado (origen, numero, anio, tipo) values (%s, %s, %s, %s)"
+            " on conflict do nothing",
+            clave,
+        )
         cur.execute(
             """
             update tramite.expediente_senado set
               origen_nombre = %s, tipo_nombre = %s, autores = %s, fecha_dado_cuenta = %s, dae = %s,
               fecha_ingreso_comisiones = %s, fecha_dictamen_mesa_entradas = %s, fecha_archivo = %s,
               etapa_diputados = %s, ley_numero = %s, pen_resolucion = %s, pen_fecha = %s, decreto = %s,
-              boletin_oficial_numero = %s, boletin_oficial_fecha = %s, ficha_bajada_en = now()
+              boletin_oficial_numero = %s, boletin_oficial_fecha = %s, fecha_caducidad = %s, ley_fecha_sancion = %s,
+              pen_observaciones = %s, extracto = coalesce(%s, extracto),
+              fecha_mesa_entradas = coalesce(%s, fecha_mesa_entradas), ficha_bajada_en = %s
              where (origen, numero, anio, tipo) = (%s, %s, %s, %s)
             """,
             (ficha.origen_nombre, ficha.tipo_nombre, ficha.autores, ficha.fecha_dado_cuenta, ficha.dae,
              ficha.fecha_ingreso_comisiones, ficha.fecha_dictamen_mesa_entradas, ficha.fecha_archivo,
              ficha.etapa_diputados, ficha.ley_numero, ficha.pen_resolucion, ficha.pen_fecha, ficha.decreto,
-             ficha.boletin_oficial_numero, ficha.boletin_oficial_fecha, *clave),
+             ficha.boletin_oficial_numero, ficha.boletin_oficial_fecha, ficha.fecha_caducidad, ficha.ley_fecha_sancion,
+             ficha.pen_observaciones, ficha.extracto, ficha.fecha_mesa_entradas, bajada_en, *clave),
         )
         for tabla in ("giro_senado", "resolucion_senado", "orden_del_dia_senado"):
             cur.execute(f"delete from tramite.{tabla} where (origen, numero, anio, tipo) = (%s, %s, %s, %s)", clave)
         cur.executemany(
             """
-            insert into tramite.giro_senado (origen, numero, anio, tipo, orden, comision, fecha_ingreso, fecha_egreso)
-            values (%s, %s, %s, %s, %s, %s, %s, %s) on conflict do nothing
+            insert into tramite.giro_senado (origen, numero, anio, tipo, posicion, orden, comision, fecha_ingreso,
+                                             fecha_egreso)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
-            [(*clave, *giro) for giro in ficha.giros],
+            [(*clave, i, *giro) for i, giro in enumerate(ficha.giros, 1)],
         )
         cur.executemany(
             """
@@ -392,6 +426,51 @@ def fichas_pendientes(conexion: psycopg.Connection, anios: list[int], tipos: lis
     ).fetchall()
 
 
+def fichas_votadas(conexion: psycopg.Connection) -> list[tuple[str, int, int, str]]:
+    """Proyectos de ley que nombra el título de una votación del Senado desde 2010 y que no están en ninguna fuente. Los que
+    vienen sin tipo se dejan afuera: sin él no se puede armar la dirección de la ficha."""
+    return conexion.execute(
+        r"""
+        with nombrado as (
+          select distinct e[1] as origen, e[2]::int as numero,
+                 case when length(e[3]) = 4 then e[3]::int when e[3]::int >= 80 then 1900 + e[3]::int
+                      else 2000 + e[3]::int end as anio
+            from votacion v
+           cross join lateral regexp_matches(
+              upper(v.titulo), '\m([A-Z]{1,3})\s*-\s*(\d{1,5})\s*/\s*(\d{4}|\d{2})\s*-\s*PL\M', 'g') as e
+           where v.camara = 'senado' and v.fecha_hora >= '2010-01-01'
+        ), conocido as (
+          select origen, numero, anio from tramite.expediente_senado
+           where tipo = 'PL' and (ficha_bajada_en is not null or extracto is not null)
+          union
+          select origen, numero, anio from tramite.ley_biblioteca where camara = 'senado'
+          union
+          select s[2], s[1]::int, case when length(s[3]) = 4 then s[3]::int else 2000 + s[3]::int end
+            from tramite.proyecto_diputados
+           cross join lateral regexp_match(
+              upper(expediente_senado), '(\d+)\s*-\s*([A-Z]+)\s*-\s*(\d{4}|\d{2})\M') as s
+        )
+        select origen, numero, anio, 'PL' from (select * from nombrado except select * from conocido) x
+         order by anio, origen, numero
+        """
+    ).fetchall()
+
+
+def releer_fichas(conexion: psycopg.Connection) -> None:
+    """Vuelve a leer y guardar las fichas de la caché, sin pedirle nada al sitio."""
+    archivos = sorted(FICHAS_VOTADAS.glob("*.html"))
+    for archivo in archivos:
+        origen, num, anio, tipo = archivo.stem.split("-")
+        try:
+            ficha = leer_ficha(archivo.read_text(encoding="utf-8"))
+        except ValueError as error:
+            print(f"  {archivo.name}: {error}; la salteo")
+            continue
+        bajada_en = datetime.fromtimestamp(archivo.stat().st_mtime).astimezone()
+        guardar_ficha(conexion, (origen, int(num), int(anio), tipo), ficha, bajada_en)
+    print(f"Listo: {len(archivos)} páginas leídas de nuevo.")
+
+
 def mostrar_estado(conexion: psycopg.Connection, anios: list[int] | None, tipos: list[str], dias_refresco: int) -> None:
     """Por año (de Mesa de Entradas): meses del listado ya cerrados en la caché, expedientes guardados, cuántos son de
     los tipos con ficha, cuántas fichas hay y cuántas faltan o toca refrescar."""
@@ -419,11 +498,32 @@ def mostrar_estado(conexion: psycopg.Connection, anios: list[int] | None, tipos:
           f"Faltan: fichas nunca bajadas más las de proyectos vivos bajadas hace más de {dias_refresco} días.")
 
 
+def cargar_listados(conexion: psycopg.Connection, sesion: requests.Session, anios: list[int], rehacer: bool) -> None:
+    hoy = date.today()
+    for anio in anios:
+        print(f"{anio}: listado de expedientes, mes por mes", flush=True)
+        total = 0
+        for mes in range(1, 13 if anio < hoy.year else hoy.month + 1):
+            expedientes = listado_del_mes(sesion, anio, mes, rehacer)
+            guardar_listado(conexion, expedientes)
+            total += len(expedientes)
+        print(f"{anio}: {total} expedientes en el listado", flush=True)
+    with conexion.cursor() as cur:
+        en_base = cur.execute("select count(*) from tramite.expediente_senado").fetchone()[0]
+        anotar_carga(cur, "senado_expedientes", "Senado de la Nación · Búsqueda de proyectos por Mesa de"
+                     " Entradas", f"{SITIO}{LISTADO}", en_base)
+    conexion.commit()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     anios = parser.add_mutually_exclusive_group()
     anios.add_argument("--anios", type=int, nargs="+", help="años a cargar (por defecto, el año en curso)")
     anios.add_argument("--desde", type=int, help="cargar desde ese año hasta hoy")
+    anios.add_argument("--votados", action="store_true",
+                       help="solo las fichas de los proyectos votados en el Senado que no están en otra fuente")
+    anios.add_argument("--releer", action="store_true",
+                       help="leer de nuevo las páginas que guardó --votados, sin pedirle nada al sitio")
     parser.add_argument("--tipos", nargs="+", default=["PL"], help="tipos de expediente con ficha (por defecto PL)")
     parser.add_argument("--sin-fichas", action="store_true", help="solo el listado de expedientes")
     parser.add_argument("--max-fichas", type=int, help="cortar después de bajar esa cantidad de fichas")
@@ -450,25 +550,20 @@ def main() -> None:
         with conectar() as conexion:
             mostrar_estado(conexion, pedidos if args.desde or args.anios else None, args.tipos, args.dias_refresco)
         return
+    if args.releer:
+        with conectar() as conexion:
+            releer_fichas(conexion)
+        return
     with conectar() as conexion, requests.Session() as sesion:
         try:
-            for anio in pedidos:
-                print(f"{anio}: listado de expedientes, mes por mes", flush=True)
-                total = 0
-                for mes in range(1, 13 if anio < hoy.year else hoy.month + 1):
-                    expedientes = listado_del_mes(sesion, anio, mes, args.rehacer)
-                    guardar_listado(conexion, expedientes)
-                    total += len(expedientes)
-                print(f"{anio}: {total} expedientes en el listado", flush=True)
-            with conexion.cursor() as cur:
-                en_base = cur.execute("select count(*) from tramite.expediente_senado").fetchone()[0]
-                anotar_carga(cur, "senado_expedientes", "Senado de la Nación · Búsqueda de proyectos por Mesa de"
-                             " Entradas", f"{SITIO}{LISTADO}", en_base)
-            conexion.commit()
-
+            if not args.votados:
+                cargar_listados(conexion, sesion, pedidos, args.rehacer)
             if args.sin_fichas:
                 return
-            pendientes = fichas_pendientes(conexion, pedidos, args.tipos, args.dias_refresco, args.rehacer)
+            if args.votados:
+                pendientes = fichas_votadas(conexion)
+            else:
+                pendientes = fichas_pendientes(conexion, pedidos, args.tipos, args.dias_refresco, args.rehacer)
             if args.max_fichas is not None:
                 pendientes = pendientes[:args.max_fichas]
             print(f"Bajando {len(pendientes)} fichas ({', '.join(args.tipos)})...", flush=True)
@@ -477,11 +572,13 @@ def main() -> None:
                 ruta = f"/parlamentario/comisiones/verExp/{num}.{anio % 100:02d}/{origen}/{tipo}"
                 expediente = f"{tipo} {num}/{anio % 100:02d} ({origen})"
                 try:
-                    ficha = leer_ficha(pedir(sesion, ruta, None, False))
+                    # Las votadas se piden una sola vez: la página queda guardada por si hay que volver a leerla.
+                    archivo = FICHAS_VOTADAS / f"{origen}-{num}-{anio}-{tipo}.html" if args.votados else None
+                    ficha = leer_ficha(pedir(sesion, ruta, archivo, True))
                 except ValueError as error:
                     print(f"  [{i}/{len(pendientes)}] {expediente}: {error}; la salteo", flush=True)
                     continue
-                guardar_ficha(conexion, (origen, num, anio, tipo), ficha)
+                guardar_ficha(conexion, (origen, num, anio, tipo), ficha, datetime.now().astimezone())
                 restante = (time.monotonic() - inicio) / i * (len(pendientes) - i)
                 print(f"  [{i}/{len(pendientes)}] {expediente}: {len(ficha.giros)} giros"
                       f"{f', ley {ficha.ley_numero}' if ficha.ley_numero else ''} · faltan {duracion(restante)}",
