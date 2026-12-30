@@ -12,7 +12,7 @@ El período parlamentario usa la numeración de Diputados (144 = marzo 2026 a fe
 la sesión preparatoria de fines de febrero ya es del período que empieza.
 
 El sitio del Senado corta el acceso por seguridad si recibe muchos pedidos seguidos: este script pide de a uno,
-con pausa; si igual lo cortan, espera 15 minutos y reintenta (hasta 4 veces) y después se detiene. Lo bajado queda en apps/ingesta/.cache/senado (años cerrados): esperá un rato
+con pausa; si igual lo cortan, espera una hora y reintenta (hasta 4 veces) y después se detiene. Lo bajado queda en apps/ingesta/.cache/senado (años cerrados): esperá un rato
 y volvé a correrlo, sigue desde donde quedó. Los sitios .gob.ar suelen bloquear la nube: correlo desde tu computadora.
 
 Uso:
@@ -31,17 +31,14 @@ Requiere la variable DATABASE_URL (cadena de conexión de Postgres de Supabase, 
 import html
 import re
 import sys
-import time
 from dataclasses import dataclass
 from datetime import date, datetime
-from html.parser import HTMLParser
-from pathlib import Path
 
 import requests
 
+from senado_web import SITIO, CorteDelSitio, leer_fecha, leer_filas, pedir
 from votaciones_comun import (
     CACHE,
-    USER_AGENT,
     ZONA_AR,
     Fuente,
     Progreso,
@@ -55,15 +52,8 @@ from votaciones_comun import (
     traducir_voto,
 )
 
-SITIO = "https://www.senado.gob.ar"
 CACHE_SENADO = CACHE / "senado"
 PROGRESO = CACHE / "votaciones_senado_progreso.json"
-# De a un pedido y con pausa: el sitio corta el acceso si recibe muchos seguidos.
-PAUSA_SEGUNDOS = 2
-# Si igual lo corta, espera y reintenta unas veces antes de rendirse.
-ESPERA_TRAS_CORTE_MINUTOS = 15
-REINTENTOS_TRAS_CORTE = 4
-AVISO_DE_CORTE = "No pudimos procesar su solicitud"
 
 FUENTE = Fuente(
     "senado_votaciones", "Senado de la Nación · Votaciones (actas nominales)", "Senado", f"{SITIO}/votaciones/actas"
@@ -79,94 +69,6 @@ class Sesion:
     fecha: date
     tipo: str
     reunion: int
-
-
-class CorteDelSitio(Exception):
-    pass
-
-
-class Filas(HTMLParser):
-    """Texto de cada celda de las filas de una tabla (por id) y los links de cada fila."""
-
-    def __init__(self, id_tabla: str) -> None:
-        super().__init__()
-        self.id_tabla = id_tabla
-        self.filas: list[tuple[list[str], list[str]]] = []  # (celdas, hrefs)
-        self._profundidad = 0  # tablas abiertas desde la buscada (0 = fuera de ella)
-        self._fila: tuple[list[str], list[str]] | None = None
-        self._texto: list[str] | None = None
-        self._oculto = 0  # dentro de <span style="display:none">: fechas repetidas para ordenar
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        atributos = dict(attrs)
-        if tag == "table" and (self._profundidad or atributos.get("id") == self.id_tabla):
-            self._profundidad += 1
-        elif not self._profundidad:
-            return
-        elif tag == "tr":
-            self._fila = ([], [])
-        elif self._fila is not None and tag in ("td", "th"):
-            self._texto = []
-        elif self._fila is not None and tag == "a" and atributos.get("href"):
-            self._fila[1].append(atributos["href"])
-        elif tag == "span" and "display:none" in (atributos.get("style") or "").replace(" ", ""):
-            self._oculto += 1
-        elif self._oculto and tag == "span":
-            self._oculto += 1
-
-    def handle_endtag(self, tag: str) -> None:
-        if not self._profundidad:
-            return
-        if tag == "table":
-            self._profundidad -= 1
-        elif tag == "span" and self._oculto:
-            self._oculto -= 1
-        elif tag in ("td", "th") and self._fila is not None and self._texto is not None:
-            self._fila[0].append(" ".join("".join(self._texto).split()))
-            self._texto = None
-        elif tag == "tr" and self._fila is not None:
-            self.filas.append(self._fila)
-            self._fila = None
-
-    def handle_data(self, data: str) -> None:
-        if self._texto is not None and not self._oculto:
-            self._texto.append(data)
-
-
-def leer_filas(pagina: str, id_tabla: str) -> list[tuple[list[str], list[str]]]:
-    filas = Filas(id_tabla)
-    filas.feed(pagina)
-    return [(celdas, links) for celdas, links in filas.filas if celdas and any(celdas)]
-
-
-def pedir(sesion: requests.Session, ruta: str, archivo: Path, guardar_en_cache: bool, datos: dict | None = None) -> str:
-    """Baja una página (POST si hay datos de formulario) o la lee de la caché."""
-    if archivo.exists():
-        return archivo.read_text(encoding="utf-8")
-    for intento in range(REINTENTOS_TRAS_CORTE + 1):
-        time.sleep(PAUSA_SEGUNDOS)
-        if datos is None:
-            respuesta = sesion.get(f"{SITIO}{ruta}", timeout=60, headers=USER_AGENT)
-        else:
-            respuesta = sesion.post(f"{SITIO}{ruta}", data=datos, timeout=120, headers=USER_AGENT)
-        respuesta.raise_for_status()
-        # El corte por seguridad llega con estado 200 y una página propia.
-        if AVISO_DE_CORTE not in respuesta.text:
-            break
-        if intento == REINTENTOS_TRAS_CORTE:
-            raise CorteDelSitio(ruta)
-        print(f"  el Senado cortó el acceso; espero {ESPERA_TRAS_CORTE_MINUTOS} minutos y reintento...", flush=True)
-        time.sleep(ESPERA_TRAS_CORTE_MINUTOS * 60)
-    if guardar_en_cache:
-        archivo.parent.mkdir(parents=True, exist_ok=True)
-        archivo.write_text(respuesta.text, encoding="utf-8")
-    return respuesta.text
-
-
-def leer_fecha(texto: str) -> date | None:
-    """La fecha 'dd/mm/aaaa' o 'dd-mm-aaaa' de una celda (que a veces trae antes 'aaaammdd' para ordenar)."""
-    encontrada = re.search(r"(\d{2})[/-](\d{2})[/-](\d{4})", texto)
-    return date(int(encontrada[3]), int(encontrada[2]), int(encontrada[1])) if encontrada else None
 
 
 def leer_actas(sesion: requests.Session, anio: int) -> list[tuple[int, int, date]]:

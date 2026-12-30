@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DURACION_CAMBIO_DE_ESCALA_MS } from "./montos";
-import { prefiereSinMovimiento } from "./useNumeroAnimado";
+import { prefiereSinMovimiento, progresoDe } from "./useNumeroAnimado";
 
 const suavizar = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -19,7 +19,7 @@ export function useCambioDeEscala(monto: number, completos: boolean): number | n
     let cuadro = 0;
     const comienzo = performance.now();
     const avanzar = (ahora: number) => {
-      const progreso = Math.min((ahora - comienzo) / DURACION_CAMBIO_DE_ESCALA_MS, 1);
+      const progreso = progresoDe(comienzo, ahora, DURACION_CAMBIO_DE_ESCALA_MS);
       setAvance(progreso < 1 ? progreso : null);
       if (progreso < 1) cuadro = requestAnimationFrame(avanzar);
     };

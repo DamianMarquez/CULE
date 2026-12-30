@@ -42,6 +42,14 @@ docker compose down -v   # borra el volumen con los datos
 docker compose up -d     # vuelve a crear la base con todas las migraciones
 ```
 
+Ojo: `down -v` también borra lo cargado en el esquema `tramite`, que no sale de Supabase (hay que volver a correr
+sus cargas). Para sumar una migración sin borrar nada, aplicala sola:
+
+```bash
+docker compose exec postgres psql -d cule -f /migraciones/0011_tramite.sql
+docker compose exec postgres psql -d cule -f /migraciones/0012_partes_comision.sql
+```
+
 Si el puerto 5432 está ocupado (por ejemplo, un Postgres de Homebrew andando), frenalo con
 `brew services stop postgresql@17` o cambiá el puerto de la izquierda en `docker-compose.yml` (`"5433:5432"`).
 
@@ -61,10 +69,12 @@ El script:
 1. Revisa que estén las herramientas de Postgres y que `pg_dump` sea de la misma versión mayor que
    Supabase, o más nueva (si no, avisa qué versión hace falta; se cambia en `image:` de `docker-compose.yml`).
 2. Baja el esquema `public` con `pg_dump` a un archivo temporal. Si falla acá, la copia anterior queda como estaba.
-3. Borra la base local `cule`, la vuelve a crear y restaura el archivo.
+3. Borra el esquema `public` de la base local `cule` (la crea si no existe) y restaura el archivo. Los demás
+   esquemas de la base, como `tramite` (el recorrido de los proyectos, ver [recorrido-proyectos.md](recorrido-proyectos.md)),
+   quedan como estaban.
 4. Muestra cuántas filas quedaron en cada tabla, para compararlo con Supabase de un vistazo.
 
-Cada corrida reemplaza la copia entera: no hay que borrar nada a mano. Conviene correrlo antes de armar
+Cada corrida reemplaza la copia de `public` entera: no hay que borrar nada a mano. Conviene correrlo antes de armar
 publicaciones, o después de una carga nueva.
 
 ### Qué copia
@@ -91,6 +101,6 @@ DATABASE_URL="postgresql://..." scripts/actualizar_copia_local.sh
 
 - **Aviso de versión de `pg_dump`**: subí la versión de `image:` en `docker-compose.yml` a la de Supabase
   (Settings > Infrastructure en el panel), y `docker compose down -v && docker compose up -d`.
-- **`database "cule" is being accessed by other users`**: cerrá lo que esté conectado a la copia (un `psql`,
-  un cliente gráfico, el generador de placas) y volvé a correrlo.
+- **El script se queda esperando al borrar `public`**: hay algo conectado a la copia con una consulta abierta
+  (un `psql`, un cliente gráfico, el generador de placas). Cerralo y volvé a correrlo.
 - **`port is already allocated`** al levantar el compose: el puerto 5432 (o el 5050 de pgAdmin) está ocupado (ver arriba).

@@ -136,7 +136,7 @@ def main() -> None:
     if args.sin_guardar:
         return
 
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conexion:
+    with psycopg.connect("postgresql://postgres.clilycloqclrnmpkoknc:ZxcvAsdf-12345678901@aws-0-us-west-2.pooler.supabase.com:5432/postgres") as conexion:
         guardar_mensual(conexion, "oficial_a3500", FUENTE_OFICIAL, oficial)
         guardar_mensual(conexion, "blue", FUENTE_BLUE, blue)
         guardar_indicador(conexion, "dolar_oficial", FUENTE_OFICIAL, promediar_por_anio(oficial))

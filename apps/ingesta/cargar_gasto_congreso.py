@@ -280,7 +280,7 @@ def main() -> None:
 
     token = os.environ.get("PRESUPUESTO_ABIERTO_TOKEN")
     if args.solo_indicadores:
-        with psycopg.connect(os.environ["DATABASE_URL"]) as conexion:
+        with psycopg.connect("postgresql://postgres.clilycloqclrnmpkoknc:ZxcvAsdf-12345678901@aws-0-us-west-2.pooler.supabase.com:5432/postgres") as conexion:
             guardar_indicadores(conexion, args.anios, token)
             marcar_datos_nuevos(conexion)
         return
@@ -294,7 +294,7 @@ def main() -> None:
     if args.sin_guardar:
         return
 
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conexion:
+    with psycopg.connect("postgresql://postgres.clilycloqclrnmpkoknc:ZxcvAsdf-12345678901@aws-0-us-west-2.pooler.supabase.com:5432/postgres") as conexion:
         guardar_gasto(conexion, gastos_por_anio)
         conexion.commit()
         guardar_indicadores(conexion, args.anios, token)

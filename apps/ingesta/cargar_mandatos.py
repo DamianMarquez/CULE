@@ -270,7 +270,7 @@ def main() -> None:
 
     leer = {"diputados": mandatos_diputados, "senado": mandatos_senado}
     camaras = [args.camara] if args.camara else list(leer)
-    url = os.environ.get("DATABASE_URL")
+    url = "postgresql://postgres.clilycloqclrnmpkoknc:ZxcvAsdf-12345678901@aws-0-us-west-2.pooler.supabase.com:5432/postgres"
     if not args.sin_guardar and not url:
         raise SystemExit("Falta la variable DATABASE_URL (o usá --sin-guardar)")
     conexion = psycopg.connect(url) if url else None
