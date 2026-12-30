@@ -29,12 +29,6 @@ with acta as (
     from acta a
    cross join lateral regexp_matches(a.titulo, '\mO\.?\s?D\.?\s*(?:N[°º.]*\s*)?(\d{1,5})\s*/\s*(\d{4})', 'gi') as o
    where a.camara = 'senado'
-), nombrados as (
-  select id, greatest(count(distinct (origen, numero, anio)) filter (where que = 'expediente'),
-                      count(distinct (numero, anio)) filter (where que = 'orden')) as cantidad
-    from (select id, 'expediente' as que, origen, numero, anio from nombrado
-          union all select id, 'orden', null, numero, anio from orden_nombrada) x
-   group by 1
 ), proyecto as (
   select proyecto_id, p.expediente,
          ltrim(e[1], '0') || '-' || e[2] || '-' || case when length(e[3]) = 4 then e[3] else '20' || e[3] end as exp_diputados
@@ -51,42 +45,56 @@ with acta as (
     from tramite.dictamen_diputados d join tramite.proyecto_diputados p using (proyecto_id)
    where d.tipo ilike 'orden del d%' and d.numero is not null and d.fecha is not null
 ), candidato as (
-  select a.id, p.expediente, 'expediente en el título' as como
+  select a.id, p.expediente, 'expediente en el título' as como, null as nombre
     from acta a join proyecto p on p.exp_diputados = a.expediente_diputados
    where a.camara = 'diputados'
   union
-  select id, expediente, 'Orden del Día y fecha'
+  select id, expediente, 'Orden del Día y fecha', null
     from (select a.id, o.expediente, o.fecha, max(o.fecha) over (partition by a.id) as ultima
             from acta a
             join orden_diputados o on o.numero = a.od_numero and o.fecha between a.fecha - 730 and a.fecha
            where a.camara = 'diputados') x
    where fecha = ultima
   union
-  select n.id, s.origen || '-' || s.numero || '/' || s.anio || case when s.tipo <> 'PL' then '-' || s.tipo else '' end, 'expediente en el título'
+  select n.id, s.origen || '-' || s.numero || '/' || s.anio || case when s.tipo <> 'PL' then '-' || s.tipo else '' end, 'expediente en el título',
+         n.origen || '-' || n.numero || '/' || n.anio
     from nombrado n
     join tramite.expediente_senado s
       on s.origen = n.origen and s.numero = n.numero and s.anio = n.anio and s.tipo = coalesce(n.tipo, s.tipo)
   union
-  select n.id, o.origen || '-' || o.numero || '/' || o.anio || case when o.tipo <> 'PL' then '-' || o.tipo else '' end, 'Orden del Día y año'
+  select n.id, o.origen || '-' || o.numero || '/' || o.anio || case when o.tipo <> 'PL' then '-' || o.tipo else '' end, 'Orden del Día y año',
+         'O.D. ' || n.numero || '/' || n.anio
     from orden_nombrada n join tramite.orden_del_dia_senado o on o.od_numero = n.numero and o.od_anio = n.anio
   union
   -- Leyes de 2015 a 2025: la Biblioteca del Congreso dice qué Órdenes del Día del Senado tuvo cada una.
   select n.id, case b.camara when 'senado' then b.origen || '-' || b.numero || '/' || b.anio
-                             else b.numero || '-' || b.origen || '-' || b.anio end, 'Orden del Día de la ley'
+                             else b.numero || '-' || b.origen || '-' || b.anio end, 'Orden del Día de la ley',
+         'O.D. ' || n.numero || '/' || n.anio
     from orden_nombrada n
     join tramite.ley_biblioteca_orden_del_dia o on o.camara = 'senado' and o.od_numero = n.numero and o.od_anio = n.anio
     join tramite.ley_biblioteca b using (ley_numero)
   union
-  select n.id, b.origen || '-' || b.numero || '/' || b.anio, 'expediente de la ley'
+  select n.id, b.origen || '-' || b.numero || '/' || b.anio, 'expediente de la ley', n.origen || '-' || n.numero || '/' || n.anio
     from nombrado n
     join tramite.ley_biblioteca b
       on b.camara = 'senado' and b.origen = n.origen and b.numero = n.numero and b.anio = n.anio
    where coalesce(n.tipo, 'PL') = 'PL'
   union
-  select n.id, n.origen || '-' || n.numero || '/' || n.anio, 'expediente del Senado, según Diputados'
+  select n.id, n.origen || '-' || n.numero || '/' || n.anio, 'expediente del Senado, según Diputados', n.origen || '-' || n.numero || '/' || n.anio
     from nombrado n
     join proyecto_con_senado p on p.origen = n.origen and p.numero = n.numero and p.anio = n.anio
    where coalesce(n.tipo, 'PL') = 'PL'
+), sin_encontrar as (
+  -- Lo que nombra el título y no llevó a ningún proyecto. El expediente y la Orden del Día suelen ser del mismo proyecto,
+  -- así que se mira la lista más larga de las dos y, si son iguales, la que menos deja sin encontrar.
+  select distinct on (id) id, cantidad, faltan
+    from (select n.id, que, count(*) as cantidad, count(*) filter (where c.id is null) as sin_proyecto,
+                 string_agg(n.nombre, ', ' order by n.nombre) filter (where c.id is null) as faltan
+            from (select distinct id, 'expediente' as que, origen || '-' || numero || '/' || anio as nombre from nombrado
+                  union select id, 'orden', 'O.D. ' || numero || '/' || anio from orden_nombrada) n
+            left join (select distinct id, nombre from candidato) c on c.id = n.id and c.nombre = n.nombre
+           group by 1, 2) x
+   order by id, cantidad desc, sin_proyecto
 ), encontrado as (
   select id, count(distinct expediente) as cantidad, string_agg(distinct expediente, ', ') as expedientes,
          string_agg(distinct como, ' + ') as como
@@ -104,15 +112,14 @@ select extract(year from a.fecha)::int as anio,
             when a.nombra_ley is not null then 'nombra una ley'
             else 'solo título' end as que_trae_el_titulo,
        a.od_numero as orden_del_dia,
-       n.cantidad as proyectos_que_nombra_senado,
+       f.cantidad as proyectos_que_nombra_senado,
        coalesce(e.cantidad, 0) as proyectos_encontrados,
        e.expedientes,
        e.como as como_se_unio,
        case when a.es_mocion then null
             when e.como = 'Orden del Día y fecha' and a.expediente_diputados is not null
               then 'el título nombra el expediente ' || a.expediente_diputados || ' y la Orden del Día lleva a otro'
-            when e.cantidad < n.cantidad
-              then 'votación en bloque: nombra ' || n.cantidad || ' y se encontraron ' || e.cantidad
+            when e.id is not null and f.faltan is not null then 'votación en bloque: falta encontrar ' || f.faltan
             when e.id is not null then null
             when a.expediente_diputados is not null or a.es is not null or a.od_numero is not null
               then 'trae un número y no se encontró el proyecto'
@@ -121,5 +128,5 @@ select extract(year from a.fecha)::int as anio,
                      else 'https://www.senado.gob.ar/votaciones/detalleActa/' || a.acta_id end as acta_oficial
   from acta a
   left join encontrado e using (id)
-  left join nombrados n using (id)
+  left join sin_encontrar f using (id)
  order by a.fecha desc, a.camara, a.acta_id desc;

@@ -35,10 +35,11 @@ RUTA = "/parlamentario/parlamentaria/ordenDelDiaResultadoLink/"
 TABLA = re.compile(r'<table[^>]*summary="Listado de Ordenes del día"[^>]*>(.*?)</table>', re.S | re.I)
 EXPEDIENTE = re.compile(r"/verExp/(\d+)\.(\d{2})/([A-Z]+)/([A-Z]+)")
 CANTIDAD = re.compile(r"Cantidad total de registros:\s*(?:<[^>]+>\s*)*(\d+)")
-# Lo que por el título no es un proyecto de ley. Va con la frase entera: "acuerdo" solo también nombra tratados, y
-# "declaración" también expropiaciones ("declaración de utilidad pública").
-NO_ES_LEY = (r"acuerdos? para (?:designar|pliegos?)|\mpliegos?\M|proyecto de (?:resoluci[oó]n|declaraci[oó]n|comunicaci[oó]n)"
-             r"|decretos? de necesidad y urgencia|\mDNU\M|allanamiento|para allanar|comisi[oó]n mixta")
+# Lo que por el título no es un proyecto de ley. "Acuerdo" y "declaración" sueltos no alcanzan: también nombran tratados y
+# expropiaciones ("declaración de utilidad pública").
+NO_ES_LEY = (r"solicit\w*\s+(?:el\s+)?acuerdo|^\s*acuerdos?\s+para|\mpliegos?\M"
+             r"|proyecto de (?:resoluci[oó]n|declaraci[oó]n|comunicaci[oó]n)|decretos? de necesidad y urgencia|\mDNUs?\M"
+             r"|allanamiento|para allanar|comisi[oó]n (?:parlamentaria )?mixta")
 
 Expediente = tuple[str, int, int, str]  # origen, número, año y tipo
 
