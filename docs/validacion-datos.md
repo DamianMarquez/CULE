@@ -20,7 +20,7 @@ Va al Postgres local (`TRAMITE_DATABASE_URL`), no a Supabase: necesita la [copia
 | 02_proyectos_por_anio | Proyectos de ley de Diputados por año y cuántos tienen cada dato |
 | 03_proyectos_diputados | Un proyecto por fila, con todo lo que se le pudo relacionar |
 | 04_proyectos_senado | Lo mismo, para los proyectos de ley del Senado |
-| 05_votaciones | Cada votación y el proyecto que se le encontró por el título del acta |
+| 05_votaciones | Cada votación y los proyectos que se le encontraron, por la lista oficial del acta o por su título |
 | 06_leyes | Cada ley y el proyecto del que salió |
 | 07_sueltos | Expedientes, comisiones y autores que nombran algo que no está cargado |
 | 08_formatos | Las distintas formas de escribir cada expediente |
