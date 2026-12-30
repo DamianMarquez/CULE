@@ -10,6 +10,7 @@ queda en el Postgres local: qué se sube a Supabase se decide después.
 | `cargar_tramite_diputados.py` | Proyectos desde 2008, giros, dictámenes, movimientos, resultados y períodos | Datos abiertos HCDN (CSV) | Un par de minutos |
 | `cargar_tramite_senado.py` | Expedientes del Senado y la ficha de cada proyecto de ley (giros con fechas, Órdenes del Día, sanción, ley, promulgación) | Sitio del Senado (páginas) | Minutos por año la primera vez (una página por proyecto, con pausa) |
 | `cargar_tramite_senado_prosecretaria.py` | Expedientes del Senado desde 2025, con giros, Órdenes del Día y número de ley | GitHub de la Prosecretaría Parlamentaria del Senado (JSON) | Segundos |
+| `cargar_ordenes_senado.py` | Qué proyectos trató cada Orden del Día votada en el Senado | Sitio del Senado (páginas) | Unas 3 horas la primera vez (una página por Orden del Día, con pausa) |
 | `cargar_leyes_biblioteca.py` | De qué proyecto salió cada ley, de marzo de 2015 a febrero de 2025 | Dossiers de la Biblioteca del Congreso (PDF) | Un par de minutos |
 | `cargar_leyes_buscador.py` | De qué proyecto salió cada ley, de 2010 a comienzos de 2015 | Buscador de Diputados (páginas guardadas a mano) | Segundos |
 | `cargar_agenda_comisiones.py` | Reuniones de comisión anunciadas y sesiones citadas, con temario | Agendas de Diputados y del Senado | Segundos |

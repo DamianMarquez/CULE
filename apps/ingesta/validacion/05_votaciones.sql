@@ -2,6 +2,7 @@
 -- Diputados: se busca el expediente, o el último dictamen con ese número de Orden del Día en los 2 años anteriores (la
 -- numeración vuelve a empezar). Senado: el expediente, o la Orden del Día con su año
 -- (en las leyes de 2015 a 2025, según la Biblioteca del Congreso). Las mociones no llevan proyecto.
+-- Si el expediente del Senado no es un proyecto de ley, lleva su tipo al final (AC acuerdo, PD declaración, PR resolución...).
 with acta as (
   select v.id, v.camara, v.acta_id, (v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::date as fecha, v.titulo, v.resultado,
          ltrim(e[1], '0') || '-' || e[2] || '-' || case when length(e[3]) = 4 then e[3] else '20' || e[3] end as expediente_diputados,
@@ -61,12 +62,12 @@ with acta as (
            where a.camara = 'diputados') x
    where fecha = ultima
   union
-  select n.id, s.origen || '-' || s.numero || '/' || s.anio, 'expediente en el título'
+  select n.id, s.origen || '-' || s.numero || '/' || s.anio || case when s.tipo <> 'PL' then '-' || s.tipo else '' end, 'expediente en el título'
     from nombrado n
     join tramite.expediente_senado s
       on s.origen = n.origen and s.numero = n.numero and s.anio = n.anio and s.tipo = coalesce(n.tipo, s.tipo)
   union
-  select n.id, o.origen || '-' || o.numero || '/' || o.anio, 'Orden del Día y año'
+  select n.id, o.origen || '-' || o.numero || '/' || o.anio || case when o.tipo <> 'PL' then '-' || o.tipo else '' end, 'Orden del Día y año'
     from orden_nombrada n join tramite.orden_del_dia_senado o on o.od_numero = n.numero and o.od_anio = n.anio
   union
   -- Leyes de 2015 a 2025: la Biblioteca del Congreso dice qué Órdenes del Día del Senado tuvo cada una.
