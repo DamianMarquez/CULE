@@ -33,14 +33,16 @@ with acta as (
   select proyecto_id, p.expediente,
          ltrim(e[1], '0') || '-' || e[2] || '-' || case when length(e[3]) = 4 then e[3] else '20' || e[3] end as exp_diputados,
          ltrim(s[1], '0') || '-' || s[2] || '-' || case when length(s[3]) = 4 then s[3] else '20' || s[3] end as exp_senado,
-         titulo
+         titulo, publicacion_fecha
     from tramite.proyecto_diputados p
    cross join lateral regexp_match(upper(p.expediente), '(\d+)\s*-\s*([A-Z]+)\s*-\s*(\d{4}|\d{2})\M') as e
    cross join lateral regexp_match(upper(p.expediente_senado), '(\d+)\s*-\s*([A-Z]+)\s*-\s*(\d{4}|\d{2})\M') as s
 ), renglon as (
-  -- La lista oficial de cada acta con sus proyectos. Si ninguno tiene ese número, puede ser el que tuvo en el Senado.
+  -- La lista oficial de cada acta con sus proyectos. Si ninguno tiene ese número y es del Poder Ejecutivo, puede ser el que
+  -- tuvo en el Senado. Con otros orígenes no: el mismo número suele ser de otro expediente en cada cámara.
   select a.id, a.fecha, l.orden, l.expediente as de_la_lista, l.titulo as titulo_lista, p.proyecto_id, p.expediente, p.titulo,
-         l.expediente is not distinct from a.expediente_diputados as esta_en_el_titulo
+         upper(a.titulo) ~ ('\m0*' || split_part(l.expediente, '-', 1) || '\s*-\s*' || split_part(l.expediente, '-', 2)
+                            || '\s*-\s*(20)?' || right(l.expediente, 2) || '\M') as esta_en_el_titulo
     from acta a
     join tramite.acta_diputados_expediente l using (acta_id)
     join proyecto p on p.exp_diputados = l.expediente
@@ -49,8 +51,8 @@ with acta as (
   select a.id, a.fecha, l.orden, l.expediente, l.titulo, p.proyecto_id, p.expediente, p.titulo, false
     from acta a
     join tramite.acta_diputados_expediente l using (acta_id)
-    join proyecto p on p.exp_senado = l.expediente
-   where a.camara = 'diputados' and l.expediente not in (select exp_diputados from proyecto where exp_diputados is not null)
+    join proyecto p on p.exp_senado = l.expediente and p.publicacion_fecha <= a.fecha
+   where a.camara = 'diputados' and l.expediente like '%-PE-%' and l.expediente not in (select exp_diputados from proyecto where exp_diputados is not null)
 ), proyecto_con_senado as (
   -- Los proyectos de ley que pasaron por las dos cámaras: Diputados guarda el expediente que tuvieron en el Senado.
   select distinct s[2] as origen, s[1]::int as numero, case when length(s[3]) = 4 then s[3]::int else 2000 + s[3]::int end as anio
