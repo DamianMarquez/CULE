@@ -89,9 +89,11 @@ with acta as (
   -- así que se mira la lista más larga de las dos y, si son iguales, la que menos deja sin encontrar.
   select distinct on (id) id, cantidad, faltan
     from (select n.id, que, count(*) as cantidad, count(*) filter (where c.id is null) as sin_proyecto,
-                 string_agg(n.nombre, ', ' order by n.nombre) filter (where c.id is null) as faltan
-            from (select distinct id, 'expediente' as que, origen || '-' || numero || '/' || anio as nombre from nombrado
-                  union select id, 'orden', 'O.D. ' || numero || '/' || anio from orden_nombrada) n
+                 string_agg(n.nombre || n.tipo, ', ' order by n.nombre) filter (where c.id is null) as faltan
+            from (select id, 'expediente' as que, origen || '-' || numero || '/' || anio as nombre,
+                         coalesce('-' || min(nullif(tipo, 'PL')), '') as tipo
+                    from nombrado group by id, origen, numero, anio
+                  union select id, 'orden', 'O.D. ' || numero || '/' || anio, '' from orden_nombrada) n
             left join (select distinct id, nombre from candidato) c on c.id = n.id and c.nombre = n.nombre
            group by 1, 2) x
    order by id, cantidad desc, sin_proyecto
