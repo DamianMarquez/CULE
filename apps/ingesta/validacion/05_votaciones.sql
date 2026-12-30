@@ -113,6 +113,27 @@ with acta as (
             from candidato group by id, expediente) x
    group by 1
   having bool_or(en_lista)
+), renglon as (
+  select a.id, l.orden, l.expediente, l.titulo as titulo_lista, p.titulo as titulo_proyecto
+    from acta a
+    join tramite.acta_diputados_expediente l using (acta_id)
+    join (select exp_diputados, p.titulo from proyecto join tramite.proyecto_diputados p using (proyecto_id)) p
+      on p.exp_diputados = l.expediente
+   where a.camara = 'diputados'
+), otro_tema as (
+  -- Algunas listas oficiales traen mal el número: se nota porque su título casi no comparte palabras (se comparan las
+  -- primeras 6 letras) con el del proyecto que tiene ese número. Con menos de 2 palabras no se puede saber.
+  select id, string_agg(expediente || ' es "' || left(titulo_proyecto, 120) || '" y el acta dice "' || left(titulo_lista, 120) || '"',
+                        '; ' order by orden) as cuales
+    from renglon r
+   cross join lateral (
+      select count(*) as total, count(*) filter (where translate(lower(r.titulo_proyecto), 'áéíóúü', 'aeiouu') ~ ('\m' || palabra)) as en_comun
+        from (select distinct left(w, 6) as palabra
+                from regexp_split_to_table(translate(lower(r.titulo_lista), 'áéíóúü', 'aeiouu'), '[^a-zñ]+') as w
+               where length(w) > 3 and w !~ '^(expediente|proyecto|regimen|nacional|nacion|argentin|modific|sobre|para|declar|articul|incorpor)') x
+   ) y
+   where total >= 2 and en_comun < 0.2 * total
+   group by id
 ), encontrado as (
   select id, count(distinct expediente) as cantidad, string_agg(distinct expediente, ', ') as expedientes,
          string_agg(distinct como, ' + ') as como
@@ -137,6 +158,7 @@ select extract(year from a.fecha)::int as anio,
        e.expedientes,
        e.como as como_se_unio,
        case when a.es_mocion then null
+            when o.cuales is not null then 'el número de la lista oficial lleva a un proyecto de otro tema: ' || o.cuales
             when t.otro_en_el_titulo then 'el título lleva a otro proyecto que la lista oficial del acta'
             when e.como = 'Orden del Día y fecha' and a.expediente_diputados is not null
               then 'el título nombra el expediente ' || a.expediente_diputados || ' y la Orden del Día lleva a otro'
@@ -152,4 +174,5 @@ select extract(year from a.fecha)::int as anio,
   left join encontrado e using (id)
   left join sin_encontrar f using (id)
   left join con_lista t using (id)
+  left join otro_tema o using (id)
  order by a.fecha desc, a.camara, a.acta_id desc;

@@ -22,7 +22,8 @@ from tramite_comun import anotar_carga, conectar, texto_plano
 
 SECCION = re.compile(r'<h2 id="expedientes-t">.*?</section>', re.S)
 RENGLON = re.compile(r"<li>(.*?)</li>", re.S)
-EXPEDIENTE = re.compile(r"(\d+)-([A-Z]+)-(\d{4})(?:\s*—\s*(.+))?", re.S)
+# Entre 2019 y 2020 muchas actas traen el año con dos cifras.
+EXPEDIENTE = re.compile(r"(\d+)-([A-Z]+)-(\d{4}|\d{2})(?:\s*—\s*(.+))?", re.S)
 
 Fila = tuple[int, int, str, str | None]  # acta, orden, expediente y título
 
@@ -35,7 +36,7 @@ def leer_acta(archivo: Path) -> tuple[list[Fila], list[str]]:
         texto = " ".join(texto_plano(renglon).split())
         if leido := EXPEDIENTE.fullmatch(texto):
             numero, origen, anio, titulo = leido.groups()
-            filas.append((int(archivo.stem), orden, f"{int(numero)}-{origen}-{anio}", titulo))
+            filas.append((int(archivo.stem), orden, f"{int(numero)}-{origen}-{anio if len(anio) == 4 else '20' + anio}", titulo))
         else:
             raros.append(f"{archivo.stem}: {texto[:150]}")
     return filas, raros
