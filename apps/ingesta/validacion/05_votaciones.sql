@@ -2,6 +2,8 @@
 -- Diputados: se busca el expediente, o el último dictamen con ese número de Orden del Día en los 2 años anteriores (la
 -- numeración vuelve a empezar). Senado: el expediente, o la Orden del Día con su año
 -- (en las leyes de 2015 a 2025, según la Biblioteca del Congreso). Las mociones no llevan proyecto.
+-- Si el título de Diputados no trae número, se usa el proyecto deducido por fecha y tema (deducir_votaciones_diputados.py):
+-- NO es un dato oficial, y deducido_coincidencia dice qué parte del título (de 0 a 100) aparece en el proyecto.
 -- Si el expediente del Senado no es un proyecto de ley, lleva su tipo al final (AC acuerdo, PD declaración, PR resolución...).
 with acta as (
   select v.id, v.camara, v.acta_id, (v.fecha_hora at time zone 'America/Argentina/Buenos_Aires')::date as fecha, v.titulo, v.resultado,
@@ -101,6 +103,14 @@ with acta as (
   select id, count(distinct expediente) as cantidad, string_agg(distinct expediente, ', ') as expedientes,
          string_agg(distinct como, ' + ') as como
     from candidato group by 1
+), deducido as (
+  select a.id, count(*) as cantidad, string_agg(p.expediente, ', ' order by p.expediente) as expedientes,
+         round(100 * max(d.coincidencia))::int as coincidencia
+    from tramite.votacion_deducida d
+    join acta a on a.camara = 'diputados' and a.acta_id = d.acta_id and not a.es_mocion
+    join tramite.proyecto_diputados p using (proyecto_id)
+   where not exists (select from encontrado e where e.id = a.id)
+   group by 1
 )
 select extract(year from a.fecha)::int as anio,
        a.camara,
@@ -115,14 +125,15 @@ select extract(year from a.fecha)::int as anio,
             else 'solo título' end as que_trae_el_titulo,
        a.od_numero as orden_del_dia,
        f.cantidad as proyectos_que_nombra_senado,
-       coalesce(e.cantidad, 0) as proyectos_encontrados,
-       e.expedientes,
-       e.como as como_se_unio,
+       coalesce(e.cantidad, d.cantidad, 0) as proyectos_encontrados,
+       coalesce(e.expedientes, d.expedientes) as expedientes,
+       case when d.id is not null then 'deducido por fecha y tema' else e.como end as como_se_unio,
+       d.coincidencia as deducido_coincidencia,
        case when a.es_mocion then null
             when e.como = 'Orden del Día y fecha' and a.expediente_diputados is not null
               then 'el título nombra el expediente ' || a.expediente_diputados || ' y la Orden del Día lleva a otro'
             when e.id is not null and f.faltan is not null then 'votación en bloque: falta encontrar ' || f.faltan
-            when e.id is not null then null
+            when e.id is not null or d.id is not null then null
             when a.expediente_diputados is not null or a.es is not null or a.od_numero is not null
               then 'trae un número y no se encontró el proyecto'
             else 'el título no trae número: hay que buscarlo en el acta oficial' end as revisar,
@@ -130,5 +141,6 @@ select extract(year from a.fecha)::int as anio,
                      else 'https://www.senado.gob.ar/votaciones/detalleActa/' || a.acta_id end as acta_oficial
   from acta a
   left join encontrado e using (id)
+  left join deducido d using (id)
   left join sin_encontrar f using (id)
  order by a.fecha desc, a.camara, a.acta_id desc;
