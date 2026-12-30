@@ -3,8 +3,7 @@
 -- está, se muestran pistas de la misma fecha (con un día de margen, porque hay sesiones que pasan la medianoche): proyectos
 -- que Diputados da por sancionados y votaciones de ese día. Las pistas no prueban nada, sirven para buscar.
 with ficha as (
-  select ley_numero, string_agg(origen || '-' || numero || '/' || anio, ', ' order by anio, numero) as expedientes,
-         count(*) as cantidad
+  select ley_numero, string_agg(origen || '-' || numero || '/' || anio, ', ' order by anio, numero) as expedientes
     from tramite.expediente_senado where ley_numero is not null and tipo = 'PL' group by 1
 ), proyecto as (
   select ltrim(e[1], '0') || '-' || e[2] || '-' || case when length(e[3]) = 4 then e[3] else '20' || e[3] end as exp_diputados,
@@ -57,7 +56,6 @@ select extract(year from l.fecha_sancion)::int as anio,
        (select count(*) from acta a where a.fecha between l.fecha_sancion and l.fecha_sancion + 1) as votaciones_de_ese_dia,
        concat_ws('; ',
          case when f.ley_numero is null and b.ley_numero is null and d.ley_numero is null then 'sin proyecto' end,
-         case when f.cantidad > 1 then 'el Senado le pone más de un proyecto' end,
          case when b.exp_diputados <> all (d.exp_diputados) then 'la Biblioteca y Diputados dan proyectos distintos' end,
          case when not p.esta then 'su expediente de Diputados no está cargado' end,
          case when l.articulos is null then 'sin cantidad de artículos' end,
