@@ -33,12 +33,18 @@ from votaciones_comun import clave
 COINCIDENCIA_MINIMA = 0.40
 VENTAJA_MINIMA = 0.15
 SIN_NUMERO = {"solo título", "nombra una ley"}
-FECHA = re.compile(rf"\b\d{{1,2}} de (?:{'|'.join(MESES)})(?: del? \d{{4}})?", re.I)
+# Fechas, expedientes y Órdenes del Día: sus números no dicen el tema, y el año haría coincidir proyectos cualquiera.
+SIN_TEMA = re.compile(
+    rf"\b\d{{1,2}} de (?:{'|'.join(MESES)})(?: del? \d{{4}})?"
+    r"|\b\d{1,5}\s*-\s*[a-z]{1,4}\s*-\s*\d{2,4}\b"
+    r"|\b(?:o\.?\s?d\.?|orden(?:es)? del d[ií]a)\s*(?:n[°º.]*\s*)?\d+",
+    re.I,
+)
 # Palabras del trámite y del idioma, que no dicen de qué trata el proyecto.
 VACIAS = set(
-    "votacion general particular proyecto proyectos ley leyes orden dia expediente dictamen mayoria minoria articulo"
-    " articulos titulo capitulo inciso sobre para por con del los las una uno que sus sin nacional nacion modificacion"
-    " modificaciones establecese regimen creacion".split()
+    "votacion general particular proyecto proyectos ley leyes orden dia expediente dictamen resolucion resoluciones"
+    " declaracion declaraciones mayoria minoria articulo articulos titulo capitulo inciso sobre para por con del los"
+    " las una uno que sus sin nacional nacion modificacion modificaciones establecese regimen creacion".split()
 )
 
 # Los proyectos de ley que se consideraron cada día, con el texto que dice de qué tratan.
@@ -73,9 +79,9 @@ class Deduccion:
 
 def palabras(texto: str) -> set[str]:
     """Las que dicen el tema, en singular; de los números quedan los de ley (26.589 -> 26589) y los años."""
-    sin_fechas = re.sub(r"(?<=\d)\.(?=\d{3})", "", FECHA.sub(" ", texto))
-    temas = {p.removesuffix("s") for p in clave(sin_fechas).split() if len(p) > 2 and p not in VACIAS}
-    return temas | set(re.findall(r"\b\d{4,5}\b", sin_fechas))
+    tema = re.sub(r"(?<=\d)\.(?=\d{3})", "", SIN_TEMA.sub(" ", texto))
+    temas = {p.removesuffix("s") for p in clave(tema).split() if len(p) > 2 and p not in VACIAS}
+    return temas | set(re.findall(r"\b\d{4,5}\b", tema))
 
 
 def juntar_por_orden_del_dia(conexion: psycopg.Connection) -> dict[str, str]:
@@ -112,7 +118,16 @@ class Considerados:
     def peso(self, buscadas: set[str]) -> float:
         return sum(math.log((len(self.palabras) + 1) / (self.apariciones[p] + 1)) for p in buscadas)
 
-    def deducir(self, titulo: str, dias: list) -> Deduccion | None:
+    def deducir(self, titulo: str, dias: list) -> list[Deduccion]:
+        """Un título de varios renglones puede traer un proyecto en cada uno: si todos los que tienen tema llevan a alguno,
+        van todos. Si no, se toma el título entero."""
+        por_renglon = [self.deducir_uno(r, dias) for r in titulo.splitlines() if palabras(r)]
+        if por_renglon and all(por_renglon):
+            return list({tuple(d.proyectos): d for d in por_renglon}.values())
+        entero = self.deducir_uno(titulo, dias)
+        return [entero] if entero else []
+
+    def deducir_uno(self, titulo: str, dias: list) -> Deduccion | None:
         buscadas = palabras(titulo)
         total = self.peso(buscadas)
         if not total:
@@ -148,25 +163,26 @@ def main() -> None:
             if v["camara"] == "diputados" and v["que_trae_el_titulo"] != "moción"
         ]
 
-        deducidas: dict[int, Deduccion] = {}
+        deducidas: dict[int, list[Deduccion]] = {}
         por_anio: dict[int, Counter] = defaultdict(Counter)
         distintas = []
         for votacion in votaciones:
             por_numero = votacion["expedientes"] and votacion["deducido_coincidencia"] is None
             if not por_numero and votacion["que_trae_el_titulo"] not in SIN_NUMERO:
                 continue
-            deduccion = considerados.deducir(votacion["titulo"], dias[votacion["acta_id"]])
+            deducciones = considerados.deducir(votacion["titulo"], dias[votacion["acta_id"]])
             cuenta = por_anio[votacion["anio"]]
             if not por_numero:
-                cuenta["resueltas" if deduccion else "sin resolver"] += 1
-                if deduccion:
-                    deducidas[votacion["acta_id"]] = deduccion
-            elif deduccion:
-                acierta = bool(deduccion.expedientes & set(votacion["expedientes"].split(", ")))
+                cuenta["resueltas" if deducciones else "sin resolver"] += 1
+                if deducciones:
+                    deducidas[votacion["acta_id"]] = deducciones
+            elif deducciones:
+                por_tema = set().union(*(d.expedientes for d in deducciones))
+                acierta = bool(por_tema & set(votacion["expedientes"].split(", ")))
                 cuenta["aciertos" if acierta else "errores"] += 1
                 if not acierta:
                     distintas.append(f"{votacion['acta_id']}: {votacion['titulo'][:80]} | por número"
-                                     f" {votacion['expedientes'][:60]} | por tema {', '.join(sorted(deduccion.expedientes))[:60]}")
+                                     f" {votacion['expedientes'][:60]} | por tema {', '.join(sorted(por_tema))[:60]}")
 
         print("Año   Resueltas  Sin resolver | Control: aciertos  errores")
         for anio, c in sorted(por_anio.items()):
@@ -182,7 +198,8 @@ def main() -> None:
             cur.execute("truncate tramite.votacion_deducida")
             cur.executemany(
                 "insert into tramite.votacion_deducida (acta_id, proyecto_id, coincidencia, ventaja) values (%s, %s, %s, %s)",
-                [(acta, proyecto, d.coincidencia, d.ventaja) for acta, d in deducidas.items() for proyecto in d.proyectos],
+                [(acta, proyecto, d.coincidencia, d.ventaja)
+                 for acta, deducciones in deducidas.items() for d in deducciones for proyecto in d.proyectos],
             )
     print("Guardado en tramite.votacion_deducida.")
 

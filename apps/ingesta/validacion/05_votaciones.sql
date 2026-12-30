@@ -105,7 +105,7 @@ with acta as (
     from candidato group by 1
 ), deducido as (
   select a.id, count(*) as cantidad, string_agg(p.expediente, ', ' order by p.expediente) as expedientes,
-         round(100 * max(d.coincidencia))::int as coincidencia
+         round(100 * min(d.coincidencia))::int as coincidencia
     from tramite.votacion_deducida d
     join acta a on a.camara = 'diputados' and a.acta_id = d.acta_id and not a.es_mocion
     join tramite.proyecto_diputados p using (proyecto_id)
